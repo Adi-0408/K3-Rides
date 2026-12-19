@@ -1,0 +1,10 @@
+{
+  "name": "k3-transport",
+  "version": "1.0.0",
+  "description": "K3 Transport - Truck Booking & Tracking Website (Firebase Backend)",
+  "scripts": {
+    "client": "cd client && npm run dev",
+    "dev": "cd client && npm run dev",
+    "build": "cd client && npm run build"
+  }
+}

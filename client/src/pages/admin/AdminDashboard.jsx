@@ -23,6 +23,7 @@ import AdminSidebar from '../../components/admin/AdminSidebar';
 import AdminHeader from '../../components/admin/AdminHeader';
 import DashboardOverviewTab from '../../components/admin/DashboardOverviewTab';
 import DriverKycTab from '../../components/admin/DriverKycTab';
+import KycUsageTab from '../../components/admin/KycUsageTab';
 import CustomersTab from '../../components/admin/CustomersTab';
 import TripsBookingsTab from '../../components/admin/TripsBookingsTab';
 import GoodsReceiptTab from '../../components/admin/GoodsReceiptTab';
@@ -83,6 +84,7 @@ const AdminDashboard = () => {
   // Search & Filter States
   const [kycSearchTerm, setKycSearchTerm] = useState('');
   const [kycStatusFilter, setKycStatusFilter] = useState('All Drivers');
+  const [kycUsageSearchTerm, setKycUsageSearchTerm] = useState('');
   const [grSearchTerm, setGrSearchTerm] = useState('');
   const [grStatusFilter, setGrStatusFilter] = useState('All');
   const [activityFilter, setActivityFilter] = useState('All');
@@ -127,6 +129,10 @@ const AdminDashboard = () => {
     fsLoading,
     fsError,
     fsWalletError,
+    fsRcadharLoading,
+    fsRcadharError,
+    fsRcadharSummary,
+    fsRcadharLogs,
     fsBookings,
     fsPlans,
     fsDriverSubs,
@@ -613,6 +619,7 @@ const AdminDashboard = () => {
 
   const headerSearchBindings = {
     'driver-kyc': [kycSearchTerm, setKycSearchTerm],
+    'kyc-usage': [kycUsageSearchTerm, setKycUsageSearchTerm],
     vehicles: [vehicleSearchTerm, setVehicleSearchTerm],
     banners: [bannerSearchTerm, setBannerSearchTerm],
     customers: [customerSearchTerm, setCustomerSearchTerm],
@@ -710,6 +717,19 @@ const AdminDashboard = () => {
                 setKycStatusFilter={setKycStatusFilter}
                 filteredKycDrivers={filteredKycDrivers}
                 onSelectDriver={setSelectedKycModal}
+              />
+            )}
+
+            {activeTab === 'kyc-usage' && (
+              <KycUsageTab
+                summaryDoc={fsRcadharSummary}
+                logs={fsRcadharLogs}
+                drivers={kycDrivers}
+                loading={fsRcadharLoading}
+                error={fsRcadharError}
+                searchTerm={kycUsageSearchTerm}
+                onSearchChange={setKycUsageSearchTerm}
+                onToast={showToast}
               />
             )}
 

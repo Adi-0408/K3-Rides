@@ -7,3 +7,4 @@ export * from './walletService';
 export * from './razorpayAdmin';
 export * from './vehicleTypes';
 export * from './advertiseBanners';
+export * from './kycUsageService';

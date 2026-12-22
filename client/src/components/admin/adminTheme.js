@@ -9,6 +9,7 @@ import {
   Percent,
   Wallet,
   Settings,
+  Activity,
 } from 'lucide-react';
 
 export const ADMIN_THEME = {
@@ -27,6 +28,7 @@ export const ADMIN_THEME = {
 export const ADMIN_NAV_ITEMS = [
   { tab: 'dashboard', icon: LayoutDashboard, label: 'Dashboard' },
   { tab: 'driver-kyc', icon: ShieldCheck, label: 'Driver KYC' },
+  { tab: 'kyc-usage', icon: Activity, label: 'KYC Usage' },
   { tab: 'vehicles', icon: Truck, label: 'Vehicles' },
   { tab: 'banners', icon: Megaphone, label: 'Advertise Banners' },
   { tab: 'customers', icon: Users, label: 'Customers' },
@@ -40,6 +42,7 @@ export const ADMIN_NAV_ITEMS = [
 export const TAB_TITLES = {
   dashboard: 'Dashboard Overview',
   'driver-kyc': 'Driver Verification',
+  'kyc-usage': 'KYC Usage / Credits',
   vehicles: 'Vehicle Types & Logos',
   banners: 'Advertise Banners',
   customers: 'Customer Governance',
@@ -54,6 +57,7 @@ export const TAB_TITLES = {
 
 export const TAB_SEARCH_PLACEHOLDERS = {
   'driver-kyc': 'Search drivers, phones, track numbers, city...',
+  'kyc-usage': 'Search phone, doc no, driver UID, verified name, error...',
   vehicles: 'Search vehicles...',
   banners: 'Filter banners (customer, driver, active, hidden)...',
   customers: 'Search customer name, governance...',

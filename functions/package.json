@@ -1,0 +1,18 @@
+{
+  "name": "k3-transport-functions",
+  "private": true,
+  "description": "Firebase Cloud Functions backend for K3 Transport (Dynamic Razorpay keys via Secret Manager)",
+  "engines": {
+    "node": "20"
+  },
+  "main": "index.js",
+  "scripts": {
+    "seed:razorpay": "node scripts/seedRazorpayFromCsv.mjs"
+  },
+  "dependencies": {
+    "@google-cloud/secret-manager": "^5.6.0",
+    "firebase-admin": "^13.0.2",
+    "firebase-functions": "^6.3.2",
+    "razorpay": "^2.9.6"
+  }
+}

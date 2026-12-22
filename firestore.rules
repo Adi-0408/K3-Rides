@@ -1,0 +1,1580 @@
+rules_version = '2';
+
+// ===============================================================
+// K3 Transport — Cloud Firestore Security Rules
+// ===============================================================
+//
+// Assumed Data Models
+// ---------------------------------------------------------------
+// Collection: users/{userId}
+//   - uid: string (optional on legacy, must equal userId on self-create; immutable for owner)
+//   - name, email, phone, role, userType, driverId, status: string
+//   - roles: list of strings (max 5; never 'admin'/'Admin' on self-create)
+//   - address: map or string
+//   - avatar, profilePhotoUrl: string (valid URL/path/data-URI, <= 2000 chars)
+//   - driver fields: truckType, totalCapacity, truckCapacityTon, rcNumber, truckNumber,
+//     truck, truckId, rcDocument, rcVerified, aadhaarNumber, aadhaarVerified,
+//     aadhaarKycDetails, rcDetails, kycApproved, truckPhotoUrls, isVerified
+//   - admin/billing fields (immutable for non-admins): blocked, suspension,
+//     bookingsCount, commissionPercent, commission, k3PendingAmount, balance,
+//     totalK3Paid, lastK3PaymentAt, walletBalance, totalEarnings,
+//     totalCommissionDeducted, totalWithdrawn, lastWalletCreditAt,
+//     subscriptionStatus, subscriptionPlanId, subscriptionPlanName,
+//     subscriptionAmount, subscriptionDurationDays, subscriptionStartedAt,
+//     subscriptionExpiresAt, until, subscriptionPaymentRef,
+//     subscriptionPaymentMethod
+//   - createdAt, updatedAt, profileSavedAt: timestamp | number | string
+//
+// Collection: fleet_trucks/{truckId}
+//   - id, name, registrationNumber, type, categoryTier, capacity, dimensions,
+//     status, image, description: string
+//   - capacityKg, startingPrice, ratePerKm, locationAssistanceFee: number (>= 0)
+//   - features: list (<= 20)
+//   - driver, currentLocation: map
+//   - createdAt: timestamp | number | string
+//
+// Collection: bookings/{bookingId}
+//   - bookingId, userId, customerName, mobileNumber, truckType, truckName,
+//     truckRegNo, truckImage, pickupLocation, deliveryLocation, pickupAddress,
+//     deliveryAddress, goodsType, goodsDescription, additionalInstructions,
+//     paymentStatus, bookingStatus, estimatedDeliveryTime, remainingDistance: string
+//   - truckId: string | null
+//   - totalWeight, estimatedDistanceKm, baseFare, handlingCharges, gstTax, totalPrice: number (>= 0)
+//   - pickupCoords, deliveryCoords, driver, currentLocation, paymentDetails: map
+//   - timeline: list (<= 20)
+//   - hasReviewed: bool
+//   - pickupDate, createdAt: timestamp | number | string
+//
+// Collection: payments/{paymentId}
+//   - transactionId, bookingId, bookingNumber, userId, currency, status,
+//     paymentMethod, paymentGateway: string
+//   - amount: number (>= 0)
+//   - paidAt, createdAt: timestamp | number | string
+//
+// Collection: notifications/{notificationId}
+//   - userId, title, message, type, bookingId: string
+//   - read: bool
+//   - createdAt: timestamp | number | string
+//
+// Collection: reviews/{reviewId}
+//   - id, userId, userName, userAvatar, bookingId, bookingNumber, comment,
+//     truckType, route: string
+//   - serviceRating, driverRating: number (1..5)
+//   - createdAt: timestamp | number | string
+//
+// Collection: support_requests/{ticketId}
+//   - ticketId, userId, name, email, phone, bookingId, subject, category,
+//     message, status: string
+//   - replies: list (<= 50)
+//   - createdAt: timestamp | number | string
+//
+// Collection: shared_routes/{routeId}
+//   - id, driverId, driverName, driverPhone, driverExperience, truckNumber,
+//     truckType, truckModel, truckImage, pickupCity, pickupLocation,
+//     pickupAddress, destinationCity, destinationLocation, destinationAddress,
+//     travelDate, journeyDate, departureTime, capacityUnit, goodsDetails,
+//     estimatedDuration, status, description: string
+//   - driverRating, totalCapacity, loadedGoods, availableCapacity, pricePerTon: number (>= 0)
+//   - viaCities, features: list (<= 20)
+//   - createdAt: timestamp | number | string
+//
+// Collection: part_load_bookings/{bookingId}
+//   - bookingId, routeId, customerId, customerName, customerPhone, customerEmail,
+//     driverId, driverName, driverPhone, truckNumber, truckType, pickupCity,
+//     destinationCity, pickupAddress, deliveryAddress, travelDate, departureTime,
+//     weightUnit, goodsType, goodsDescription, bookingStatus, rejectionReason: string
+//   - cargoWeight, ratePerTon, totalFare, handlingCharge: number (>= 0)
+//   - trackingHistory: list (<= 50)
+//   - createdAt: timestamp | number | string
+//
+// Admin & Android Ground-Truth Collections:
+//   - trucks/{truckId}
+//   - route_posts/{postId}
+//   - local_trips/{tripId}
+//   - booking_requests/{requestId} (incl. paymentStatus, paidAt, driverNetAmount, walletCredited, walletCreditedAt)
+//   - driver_locations/{driverId}
+//   - config/{configId}
+//   - subscription_plans/{planId}
+//   - driver_subscriptions/{subId}
+//   - k3_commission_ledger/{entryId} (incl. driverNetAmount, adminWalletBefore, adminWalletAfter)
+//   - k3_fee_payments/{paymentId}
+//   - admin_wallet/{walletId} (admin-only wallet balances & totals)
+//   - driver_wallets/{driverId} (driver-readable, admin-writable wallet balances)
+//   - wallet_transactions/{txId} (admin & driver wallet ledger transactions)
+//   - vehicles/{vehicleId} (admin-managed vehicles & logos synced to web & Android)
+//   - advertise_banners/{bannerId} (admin-managed promotional banners with driver/customer visibility flags)
+//
+// Razorpay Key Integration Collections:
+//   - settings/razorpay (direct Admin write for public Key ID; signed-in non-anon app read for public keyId)
+//       - keyId: string (required; matches ^rzp_(live|test)_[A-Za-z0-9]{6,64}$)
+//       - updatedAt: timestamp | number | string (required)
+//       - secretVersionRef: string (optional, <= 300 chars; Secret Manager version ref if backend orders enabled; NEVER store keySecret/secret/key_secret in Firestore)
+//   - razorpay_orders/{orderId} (backend-only order & credential version tracking; admin-read only)
+//
+// KYC Usage & Credits Collections:
+//   - rcadhar/_summary (admin read/write; signed-in non-anon driver read & monotonic counter increment)
+//       - totalCalls, totalLiveCreditsUsed, totalSuccess, totalFailed,
+//         totalAadhaarOtpSend, totalAadhaarVerify, totalRcVerify: number (0..1000000000)
+//       - updatedAt: timestamp | number | string (optional)
+//   - rcadhar/{docId} (admin full access; driver create/read own logs only; immutable for drivers)
+//       - type: string (required; 'aadhaar_otp_send' | 'aadhaar_otp_verify' | 'rc_verify')
+//       - provider: string (required; 'quickekyc' | 'unifers_ai' | 'sandbox')
+//       - isLive: bool (required)
+//       - creditsUsed: number (required; 0..10, must be 0 when isLive == false)
+//       - status: string (required; 'success' | 'failed')
+//       - driverId: string (required; 1..128 chars; must equal auth.uid on non-admin create)
+//       - driverPhone: string (optional; <= 40 chars)
+//       - documentNumber: string (optional; <= 64 chars; masked Aadhaar or RC number; raw 12-digit Aadhaar rejected)
+//       - requestId, verifiedName, vehicleClass, rcStatus, errorMessage: string (optional)
+//       - createdAt: timestamp | number | string (required)
+//       - createdAtIso: timestamp | number | string (optional)
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===========================================================
+    // Helper Functions
+    // ===========================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isSignedInNonAnon() {
+      return isAuthenticated() &&
+             request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isOwner(userId) {
+      return isSignedInNonAnon() && request.auth.uid == userId;
+    }
+
+    function hasUserDoc() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Admin authority derived from trusted Auth claims, bootstrap admin email
+    // (password-authenticated), or verified Admin role on the user's own doc.
+    function isAdmin() {
+      return isSignedInNonAnon() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role in ['Admin', 'admin'] ||
+        request.auth.token.email == 'k3transport@26.com' ||
+        (hasUserDoc() && (
+          ('role' in getUserDoc() && getUserDoc().role in ['Admin', 'admin']) ||
+          ('roles' in getUserDoc() && getUserDoc().roles is list &&
+            ('admin' in getUserDoc().roles || 'Admin' in getUserDoc().roles))
+        ))
+      );
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isReqString(data, field, minLen, maxLen) {
+      return field in data &&
+             data[field] is string &&
+             data[field].size() >= minLen &&
+             data[field].size() <= maxLen;
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isOptNonNegNumber(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is number && data[field] >= 0);
+    }
+
+    function isValidTimestampValue(val) {
+      return val is timestamp ||
+             (val is number && val >= 0) ||
+             (val is string && val.size() <= 64);
+    }
+
+    function isOptTimestamp(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             isValidTimestampValue(data[field]);
+    }
+
+    function isValidImageOrPath(val) {
+      return val is string &&
+             val.size() <= 2000 &&
+             (val == '' ||
+              val.matches('^https://.*') ||
+              val.matches('^http://.*') ||
+              val.matches('^/.*') ||
+              val.matches('^data:image/.*'));
+    }
+
+    function isOptImageOrPath(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             isValidImageOrPath(data[field]);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 200 &&
+             email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    // ===========================================================
+    // Domain Validators
+    // ===========================================================
+
+    function userAllowedFields() {
+      return [
+        'uid', 'name', 'email', 'phone', 'role', 'roles', 'userType',
+        'driverId', 'customerName', 'customerEmail', 'driverName', 'driverEmail',
+        'truckType', 'totalCapacity', 'truckCapacityTon', 'rcNumber', 'truckNumber',
+        'truck', 'truckId', 'rcDocument', 'rcVerified', 'kycApproved',
+        'truckPhotoUrls', 'address', 'avatar', 'profilePhotoUrl', 'profileSaved',
+        'profileSavedAt', 'isVerified', 'status', 'blocked', 'suspension',
+        'bookingsCount', 'commissionPercent', 'commission', 'k3PendingAmount',
+        'balance', 'totalK3Paid', 'lastK3PaymentAt', 'walletBalance',
+        'totalEarnings', 'totalCommissionDeducted', 'totalWithdrawn',
+        'lastWalletCreditAt', 'subscriptionStatus', 'subscriptionPlanId',
+        'subscriptionPlanName', 'subscriptionAmount', 'subscriptionDurationDays',
+        'subscriptionStartedAt', 'subscriptionExpiresAt', 'until',
+        'subscriptionPaymentRef', 'subscriptionPaymentMethod', 'aadhaarNumber',
+        'aadhaarVerified', 'aadhaarKycDetails', 'rcDetails', 'fcmToken',
+        'createdAt', 'updatedAt'
+      ];
+    }
+
+    function isValidUserCommon(data) {
+      return hasOnlyAllowedFields(data, userAllowedFields()) &&
+             data.keys().size() <= 65 &&
+             isOptString(data, 'uid', 128) &&
+             isOptString(data, 'name', 120) &&
+             (!('email' in data) || data.email == null || data.email == '' || isValidEmail(data.email)) &&
+             isOptString(data, 'phone', 20) &&
+             isOptString(data, 'role', 30) &&
+             (!('roles' in data) || (data.roles is list && data.roles.size() <= 5)) &&
+             isOptString(data, 'userType', 30) &&
+             isOptString(data, 'driverId', 40) &&
+             isOptString(data, 'customerName', 120) &&
+             isOptString(data, 'customerEmail', 200) &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverEmail', 200) &&
+             isOptString(data, 'truckType', 80) &&
+             (!('totalCapacity' in data) || data.totalCapacity == null ||
+               (data.totalCapacity is string && data.totalCapacity.size() <= 40) ||
+               (data.totalCapacity is number && data.totalCapacity >= 0)) &&
+             isOptNonNegNumber(data, 'truckCapacityTon') &&
+             isOptString(data, 'rcNumber', 40) &&
+             isOptString(data, 'truckNumber', 40) &&
+             isOptString(data, 'truck', 40) &&
+             isOptString(data, 'truckId', 40) &&
+             isOptString(data, 'rcDocument', 300) &&
+             isOptBool(data, 'rcVerified') &&
+             isOptBool(data, 'kycApproved') &&
+             (!('truckPhotoUrls' in data) || (data.truckPhotoUrls is list && data.truckPhotoUrls.size() <= 10)) &&
+             (!('address' in data) || data.address == null ||
+               (data.address is map && data.address.keys().size() <= 15) ||
+               (data.address is string && data.address.size() <= 500)) &&
+             isOptImageOrPath(data, 'avatar') &&
+             isOptImageOrPath(data, 'profilePhotoUrl') &&
+             isOptBool(data, 'profileSaved') &&
+             isOptTimestamp(data, 'profileSavedAt') &&
+             isOptBool(data, 'isVerified') &&
+             isOptString(data, 'status', 30) &&
+             isOptBool(data, 'blocked') &&
+             isOptString(data, 'suspension', 300) &&
+             isOptNonNegNumber(data, 'bookingsCount') &&
+             (!('commissionPercent' in data) || (data.commissionPercent is number && data.commissionPercent >= 0 && data.commissionPercent <= 100)) &&
+             (!('commission' in data) || (data.commission is number && data.commission >= 0 && data.commission <= 100)) &&
+             isOptNonNegNumber(data, 'k3PendingAmount') &&
+             isOptNonNegNumber(data, 'balance') &&
+             isOptNonNegNumber(data, 'totalK3Paid') &&
+             isOptTimestamp(data, 'lastK3PaymentAt') &&
+             isOptNonNegNumber(data, 'walletBalance') &&
+             isOptNonNegNumber(data, 'totalEarnings') &&
+             isOptNonNegNumber(data, 'totalCommissionDeducted') &&
+             isOptNonNegNumber(data, 'totalWithdrawn') &&
+             isOptTimestamp(data, 'lastWalletCreditAt') &&
+             isOptString(data, 'subscriptionStatus', 30) &&
+             isOptString(data, 'subscriptionPlanId', 80) &&
+             isOptString(data, 'subscriptionPlanName', 120) &&
+             isOptNonNegNumber(data, 'subscriptionAmount') &&
+             isOptNonNegNumber(data, 'subscriptionDurationDays') &&
+             isOptTimestamp(data, 'subscriptionStartedAt') &&
+             isOptTimestamp(data, 'subscriptionExpiresAt') &&
+             isOptTimestamp(data, 'until') &&
+             isOptString(data, 'subscriptionPaymentRef', 120) &&
+             isOptString(data, 'subscriptionPaymentMethod', 50) &&
+             isOptString(data, 'aadhaarNumber', 32) &&
+             isOptBool(data, 'aadhaarVerified') &&
+             (!('aadhaarKycDetails' in data) || data.aadhaarKycDetails == null || (data.aadhaarKycDetails is map && data.aadhaarKycDetails.keys().size() <= 20)) &&
+             (!('rcDetails' in data) || data.rcDetails == null || (data.rcDetails is map && data.rcDetails.keys().size() <= 25)) &&
+             isOptString(data, 'fcmToken', 500) &&
+             isOptTimestamp(data, 'createdAt') &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidUserSelfCreate(data, userId) {
+      return isValidUserCommon(data) &&
+             (!('uid' in data) || data.uid == userId) &&
+             (!('role' in data) || data.role in ['Customer', 'customer', 'Driver', 'driver']) &&
+             (!('userType' in data) || data.userType in ['Customer', 'customer', 'Driver', 'driver']) &&
+             (!('roles' in data) || (!('admin' in data.roles) && !('Admin' in data.roles))) &&
+             (!('blocked' in data) || data.blocked == false) &&
+             (!('kycApproved' in data) || data.kycApproved == false) &&
+             (!('k3PendingAmount' in data) || data.k3PendingAmount == 0) &&
+             (!('balance' in data) || data.balance == 0) &&
+             (!('totalK3Paid' in data) || data.totalK3Paid == 0) &&
+             (!('walletBalance' in data) || data.walletBalance == 0) &&
+             (!('totalEarnings' in data) || data.totalEarnings == 0) &&
+             (!('totalCommissionDeducted' in data) || data.totalCommissionDeducted == 0) &&
+             (!('totalWithdrawn' in data) || data.totalWithdrawn == 0) &&
+             (!('subscriptionStatus' in data) || data.subscriptionStatus != 'active');
+    }
+
+    function isValidUserSelfUpdate(data) {
+      return isValidUserCommon(data) &&
+             areImmutableFieldsUnchanged([
+               'uid', 'role', 'roles', 'userType', 'driverId', 'blocked',
+               'suspension', 'status', 'isVerified', 'kycApproved', 'rcVerified',
+               'aadhaarVerified', 'commissionPercent', 'commission',
+               'k3PendingAmount', 'balance', 'totalK3Paid', 'lastK3PaymentAt',
+               'walletBalance', 'totalEarnings', 'totalCommissionDeducted',
+               'totalWithdrawn', 'lastWalletCreditAt',
+               'subscriptionStatus', 'subscriptionPlanId', 'subscriptionPlanName',
+               'subscriptionAmount', 'subscriptionDurationDays',
+               'subscriptionStartedAt', 'subscriptionExpiresAt', 'until',
+               'subscriptionPaymentRef', 'subscriptionPaymentMethod', 'createdAt'
+             ]);
+    }
+
+    function isValidFleetTruck(data) {
+      return hasRequiredFields(data, ['name', 'type', 'categoryTier', 'startingPrice', 'ratePerKm', 'status']) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'name', 'registrationNumber', 'type', 'categoryTier',
+               'capacity', 'capacityKg', 'dimensions', 'status', 'startingPrice',
+               'ratePerKm', 'locationAssistanceFee', 'image', 'description',
+               'features', 'driver', 'currentLocation', 'createdAt'
+             ]) &&
+             isOptString(data, 'id', 80) &&
+             isReqString(data, 'name', 1, 150) &&
+             isOptString(data, 'registrationNumber', 40) &&
+             isReqString(data, 'type', 1, 80) &&
+             isReqString(data, 'categoryTier', 1, 80) &&
+             isOptString(data, 'capacity', 50) &&
+             isOptNonNegNumber(data, 'capacityKg') &&
+             isOptString(data, 'dimensions', 100) &&
+             data.status in ['Available', 'Booked', 'In Maintenance', 'Unavailable'] &&
+             data.startingPrice is number && data.startingPrice >= 0 &&
+             data.ratePerKm is number && data.ratePerKm >= 0 &&
+             isOptNonNegNumber(data, 'locationAssistanceFee') &&
+             isOptImageOrPath(data, 'image') &&
+             isOptString(data, 'description', 1000) &&
+             (!('features' in data) || (data.features is list && data.features.size() <= 20)) &&
+             (!('driver' in data) || (data.driver is map && data.driver.keys().size() <= 15)) &&
+             (!('currentLocation' in data) || (data.currentLocation is map && data.currentLocation.keys().size() <= 10)) &&
+             isOptTimestamp(data, 'createdAt');
+    }
+
+    function isValidBooking(data) {
+      return hasRequiredFields(data, [
+               'bookingId', 'userId', 'customerName', 'mobileNumber',
+               'pickupLocation', 'deliveryLocation', 'bookingStatus',
+               'paymentStatus', 'totalPrice'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'bookingId', 'userId', 'customerName', 'mobileNumber', 'truckId',
+               'truckType', 'truckName', 'truckRegNo', 'truckImage',
+               'pickupLocation', 'deliveryLocation', 'pickupAddress', 'deliveryAddress',
+               'pickupCoords', 'deliveryCoords', 'goodsType', 'goodsDescription',
+               'totalWeight', 'pickupDate', 'additionalInstructions',
+               'estimatedDistanceKm', 'baseFare', 'handlingCharges', 'gstTax',
+               'totalPrice', 'paymentStatus', 'paymentDetails', 'bookingStatus',
+               'driver', 'currentLocation', 'estimatedDeliveryTime',
+               'remainingDistance', 'timeline', 'hasReviewed', 'createdAt'
+             ]) &&
+             isReqString(data, 'bookingId', 3, 64) &&
+             isReqString(data, 'userId', 1, 128) &&
+             isReqString(data, 'customerName', 1, 120) &&
+             isReqString(data, 'mobileNumber', 10, 20) &&
+             isOptString(data, 'truckId', 80) &&
+             isOptString(data, 'truckType', 80) &&
+             isOptString(data, 'truckName', 150) &&
+             isOptString(data, 'truckRegNo', 40) &&
+             isOptImageOrPath(data, 'truckImage') &&
+             isReqString(data, 'pickupLocation', 1, 200) &&
+             isReqString(data, 'deliveryLocation', 1, 200) &&
+             isOptString(data, 'pickupAddress', 500) &&
+             isOptString(data, 'deliveryAddress', 500) &&
+             (!('pickupCoords' in data) || (data.pickupCoords is map && data.pickupCoords.keys().size() <= 5)) &&
+             (!('deliveryCoords' in data) || (data.deliveryCoords is map && data.deliveryCoords.keys().size() <= 5)) &&
+             isOptString(data, 'goodsType', 100) &&
+             isOptString(data, 'goodsDescription', 1000) &&
+             isOptNonNegNumber(data, 'totalWeight') &&
+             isOptTimestamp(data, 'pickupDate') &&
+             isOptString(data, 'additionalInstructions', 1000) &&
+             isOptNonNegNumber(data, 'estimatedDistanceKm') &&
+             isOptNonNegNumber(data, 'baseFare') &&
+             isOptNonNegNumber(data, 'handlingCharges') &&
+             isOptNonNegNumber(data, 'gstTax') &&
+             data.totalPrice is number && data.totalPrice >= 0 &&
+             data.paymentStatus in ['Pending', 'Paid', 'Failed', 'Refunded'] &&
+             (!('paymentDetails' in data) || (data.paymentDetails is map && data.paymentDetails.keys().size() <= 10)) &&
+             data.bookingStatus in [
+               'Booking Confirmed', 'Truck Assigned', 'Goods Picked Up',
+               'In Transit', 'Reached Destination', 'Delivered Successfully', 'Cancelled'
+             ] &&
+             (!('driver' in data) || (data.driver is map && data.driver.keys().size() <= 15)) &&
+             (!('currentLocation' in data) || (data.currentLocation is map && data.currentLocation.keys().size() <= 10)) &&
+             isOptString(data, 'estimatedDeliveryTime', 120) &&
+             isOptString(data, 'remainingDistance', 120) &&
+             (!('timeline' in data) || (data.timeline is list && data.timeline.size() <= 20)) &&
+             isOptBool(data, 'hasReviewed') &&
+             isOptTimestamp(data, 'createdAt');
+    }
+
+    function isValidBookingOwnerUpdate() {
+      let prev = resource.data.bookingStatus;
+      let next = request.resource.data.bookingStatus;
+      return areImmutableFieldsUnchanged([
+               'bookingId', 'userId', 'baseFare', 'handlingCharges',
+               'gstTax', 'totalPrice', 'createdAt'
+             ]) &&
+             (
+               request.resource.data.paymentStatus == resource.data.paymentStatus ||
+               (resource.data.paymentStatus == 'Pending' && request.resource.data.paymentStatus == 'Paid')
+             ) &&
+             (
+               next == prev ||
+               (prev in ['Booking Confirmed', 'Truck Assigned', 'Goods Picked Up'] && next == 'Cancelled') ||
+               (prev == 'Booking Confirmed' && next == 'Truck Assigned') ||
+               (prev == 'Truck Assigned' && next == 'Goods Picked Up') ||
+               (prev == 'Goods Picked Up' && next == 'In Transit') ||
+               (prev == 'In Transit' && next == 'Reached Destination') ||
+               (prev == 'Reached Destination' && next == 'Delivered Successfully')
+             );
+    }
+
+    function isValidPayment(data) {
+      return hasRequiredFields(data, ['userId', 'bookingId', 'bookingNumber', 'amount', 'status']) &&
+             hasOnlyAllowedFields(data, [
+               'transactionId', 'bookingId', 'bookingNumber', 'userId',
+               'amount', 'currency', 'status', 'paymentMethod',
+               'paymentGateway', 'paidAt', 'createdAt'
+             ]) &&
+             isOptString(data, 'transactionId', 120) &&
+             isReqString(data, 'bookingId', 1, 80) &&
+             isReqString(data, 'bookingNumber', 1, 80) &&
+             isReqString(data, 'userId', 1, 128) &&
+             data.amount is number && data.amount >= 0 &&
+             isOptString(data, 'currency', 10) &&
+             data.status in ['Success', 'Pending', 'Failed', 'Refunded'] &&
+             isOptString(data, 'paymentMethod', 60) &&
+             isOptString(data, 'paymentGateway', 100) &&
+             isOptTimestamp(data, 'paidAt') &&
+             isOptTimestamp(data, 'createdAt');
+    }
+
+    function isValidNotification(data) {
+      return hasRequiredFields(data, ['userId', 'title', 'message', 'type', 'read', 'createdAt']) &&
+             hasOnlyAllowedFields(data, [
+               'userId', 'title', 'message', 'type', 'bookingId', 'read', 'createdAt'
+             ]) &&
+             isReqString(data, 'userId', 1, 128) &&
+             isReqString(data, 'title', 1, 150) &&
+             isReqString(data, 'message', 1, 1000) &&
+             data.type in ['general', 'booking', 'payment', 'transit', 'delivery', 'truck'] &&
+             isOptString(data, 'bookingId', 64) &&
+             data.read is bool &&
+             isValidTimestampValue(data.createdAt);
+    }
+
+    function isValidReviewCommon(data) {
+      return hasRequiredFields(data, ['serviceRating', 'driverRating', 'comment']) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'userId', 'userName', 'userAvatar', 'bookingId',
+               'bookingNumber', 'serviceRating', 'driverRating', 'comment',
+               'truckType', 'route', 'createdAt'
+             ]) &&
+             isOptString(data, 'id', 64) &&
+             isOptString(data, 'userId', 128) &&
+             isOptString(data, 'userName', 120) &&
+             isOptImageOrPath(data, 'userAvatar') &&
+             isOptString(data, 'bookingId', 64) &&
+             isOptString(data, 'bookingNumber', 64) &&
+             data.serviceRating is number && data.serviceRating >= 1 && data.serviceRating <= 5 &&
+             data.driverRating is number && data.driverRating >= 1 && data.driverRating <= 5 &&
+             isReqString(data, 'comment', 1, 1500) &&
+             isOptString(data, 'truckType', 80) &&
+             isOptString(data, 'route', 200) &&
+             isOptTimestamp(data, 'createdAt');
+    }
+
+    function isValidReview(data) {
+      return isValidReviewCommon(data) &&
+             hasRequiredFields(data, ['userId', 'bookingId', 'bookingNumber']);
+    }
+
+    function isValidSupportRequest(data) {
+      return hasRequiredFields(data, ['ticketId', 'userId', 'subject', 'category', 'message', 'status']) &&
+             hasOnlyAllowedFields(data, [
+               'ticketId', 'userId', 'name', 'email', 'phone', 'bookingId',
+               'subject', 'category', 'message', 'status', 'replies', 'createdAt'
+             ]) &&
+             isReqString(data, 'ticketId', 3, 64) &&
+             isReqString(data, 'userId', 1, 128) &&
+             isOptString(data, 'name', 120) &&
+             (!('email' in data) || data.email == null || data.email == '' || isValidEmail(data.email)) &&
+             isOptString(data, 'phone', 20) &&
+             isOptString(data, 'bookingId', 64) &&
+             isReqString(data, 'subject', 1, 200) &&
+             isReqString(data, 'category', 1, 80) &&
+             isReqString(data, 'message', 1, 3000) &&
+             data.status in ['Open', 'In Progress', 'Resolved', 'Closed'] &&
+             (!('replies' in data) || (data.replies is list && data.replies.size() <= 50)) &&
+             isOptTimestamp(data, 'createdAt');
+    }
+
+    function isValidSharedRoute(data) {
+      return hasRequiredFields(data, [
+               'driverId', 'pickupCity', 'destinationCity',
+               'totalCapacity', 'availableCapacity', 'status'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'driverId', 'driverName', 'driverPhone', 'driverRating',
+               'driverExperience', 'truckNumber', 'truckType', 'truckModel',
+               'truckImage', 'pickupCity', 'pickupLocation', 'pickupAddress',
+               'destinationCity', 'destinationLocation', 'destinationAddress',
+               'viaCities', 'travelDate', 'journeyDate', 'departureTime',
+               'totalCapacity', 'loadedGoods', 'availableCapacity',
+               'capacityUnit', 'goodsDetails', 'pricePerTon',
+               'estimatedDuration', 'status', 'description', 'features', 'createdAt'
+             ]) &&
+             isOptString(data, 'id', 80) &&
+             isReqString(data, 'driverId', 1, 128) &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverPhone', 30) &&
+             isOptNonNegNumber(data, 'driverRating') &&
+             isOptString(data, 'driverExperience', 60) &&
+             isOptString(data, 'truckNumber', 40) &&
+             isOptString(data, 'truckType', 80) &&
+             isOptString(data, 'truckModel', 120) &&
+             isOptImageOrPath(data, 'truckImage') &&
+             isReqString(data, 'pickupCity', 1, 120) &&
+             isOptString(data, 'pickupLocation', 120) &&
+             isOptString(data, 'pickupAddress', 300) &&
+             isReqString(data, 'destinationCity', 1, 120) &&
+             isOptString(data, 'destinationLocation', 120) &&
+             isOptString(data, 'destinationAddress', 300) &&
+             (!('viaCities' in data) || (data.viaCities is list && data.viaCities.size() <= 20)) &&
+             isOptString(data, 'travelDate', 40) &&
+             isOptString(data, 'journeyDate', 40) &&
+             isOptString(data, 'departureTime', 40) &&
+             data.totalCapacity is number && data.totalCapacity > 0 &&
+             isOptNonNegNumber(data, 'loadedGoods') &&
+             data.availableCapacity is number &&
+             data.availableCapacity >= 0 &&
+             data.availableCapacity <= data.totalCapacity &&
+             isOptString(data, 'capacityUnit', 16) &&
+             isOptString(data, 'goodsDetails', 500) &&
+             isOptNonNegNumber(data, 'pricePerTon') &&
+             isOptString(data, 'estimatedDuration', 60) &&
+             data.status in ['Active', 'Full', 'Fully Booked', 'In Transit', 'Completed', 'Cancelled'] &&
+             isOptString(data, 'description', 1000) &&
+             (!('features' in data) || (data.features is list && data.features.size() <= 20)) &&
+             isOptTimestamp(data, 'createdAt');
+    }
+
+    function isValidPartLoadBooking(data) {
+      return hasRequiredFields(data, ['customerId', 'driverId', 'routeId', 'cargoWeight', 'bookingStatus']) &&
+             hasOnlyAllowedFields(data, [
+               'bookingId', 'routeId', 'customerId', 'customerName',
+               'customerPhone', 'customerEmail', 'driverId', 'driverName',
+               'driverPhone', 'truckNumber', 'truckType', 'pickupCity',
+               'destinationCity', 'pickupAddress', 'deliveryAddress',
+               'travelDate', 'departureTime', 'cargoWeight', 'weightUnit',
+               'goodsType', 'goodsDescription', 'ratePerTon', 'totalFare',
+               'handlingCharge', 'bookingStatus', 'rejectionReason',
+               'trackingHistory', 'createdAt'
+             ]) &&
+             isOptString(data, 'bookingId', 64) &&
+             isReqString(data, 'routeId', 1, 80) &&
+             isReqString(data, 'customerId', 1, 128) &&
+             isOptString(data, 'customerName', 120) &&
+             isOptString(data, 'customerPhone', 30) &&
+             (!('customerEmail' in data) || data.customerEmail == null || data.customerEmail == '' || isValidEmail(data.customerEmail)) &&
+             isReqString(data, 'driverId', 1, 128) &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverPhone', 30) &&
+             isOptString(data, 'truckNumber', 40) &&
+             isOptString(data, 'truckType', 80) &&
+             isOptString(data, 'pickupCity', 120) &&
+             isOptString(data, 'destinationCity', 120) &&
+             isOptString(data, 'pickupAddress', 300) &&
+             isOptString(data, 'deliveryAddress', 300) &&
+             isOptString(data, 'travelDate', 40) &&
+             isOptString(data, 'departureTime', 40) &&
+             data.cargoWeight is number && data.cargoWeight > 0 &&
+             isOptString(data, 'weightUnit', 16) &&
+             isOptString(data, 'goodsType', 100) &&
+             isOptString(data, 'goodsDescription', 1000) &&
+             isOptNonNegNumber(data, 'ratePerTon') &&
+             isOptNonNegNumber(data, 'totalFare') &&
+             isOptNonNegNumber(data, 'handlingCharge') &&
+             data.bookingStatus in ['Pending', 'Accepted', 'Rejected', 'In Transit', 'Delivered', 'Cancelled'] &&
+             isOptString(data, 'rejectionReason', 500) &&
+             (!('trackingHistory' in data) || (data.trackingHistory is list && data.trackingHistory.size() <= 50)) &&
+             isOptTimestamp(data, 'createdAt');
+    }
+
+    function isValidTruck(data) {
+      return hasRequiredFields(data, ['driverId', 'truckNumber']) &&
+             hasOnlyAllowedFields(data, [
+               'driverId', 'driverName', 'driverPhone', 'truckNumber',
+               'truckType', 'capacityTon', 'capacityUnit', 'status',
+               'truckPhotoUrls', 'verified', 'rcNumber', 'createdAt', 'updatedAt'
+             ]) &&
+             isReqString(data, 'driverId', 1, 128) &&
+             isReqString(data, 'truckNumber', 1, 40) &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverPhone', 30) &&
+             isOptString(data, 'truckType', 80) &&
+             isOptNonNegNumber(data, 'capacityTon') &&
+             isOptString(data, 'capacityUnit', 20) &&
+             isOptString(data, 'status', 40) &&
+             (!('truckPhotoUrls' in data) || (data.truckPhotoUrls is list && data.truckPhotoUrls.size() <= 10)) &&
+             isOptBool(data, 'verified') &&
+             isOptString(data, 'rcNumber', 40) &&
+             isOptTimestamp(data, 'createdAt') &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidRoutePost(data) {
+      return hasRequiredFields(data, ['driverId']) &&
+             hasOnlyAllowedFields(data, [
+               'driverId', 'driverName', 'driverPhone', 'vehicleNumber',
+               'vehicleType', 'truckNumber', 'truckType', 'from', 'to',
+               'pickupLocation', 'destinationLocation', 'pickupCity',
+               'destinationCity', 'selectedRouteSummary', 'bhada', 'price',
+               'tonCapacity', 'capacity', 'availableCapacity', 'status',
+               'notes', 'description', 'createdAt', 'expiresAt', 'updatedAt'
+             ]) &&
+             isReqString(data, 'driverId', 1, 128) &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverPhone', 30) &&
+             isOptString(data, 'vehicleNumber', 40) &&
+             isOptString(data, 'vehicleType', 80) &&
+             isOptString(data, 'truckNumber', 40) &&
+             isOptString(data, 'truckType', 80) &&
+             (!('from' in data) || data.from == null || (data.from is map && data.from.keys().size() <= 15) || (data.from is string && data.from.size() <= 300)) &&
+             (!('to' in data) || data.to == null || (data.to is map && data.to.keys().size() <= 15) || (data.to is string && data.to.size() <= 300)) &&
+             isOptString(data, 'pickupLocation', 300) &&
+             isOptString(data, 'destinationLocation', 300) &&
+             isOptString(data, 'pickupCity', 120) &&
+             isOptString(data, 'destinationCity', 120) &&
+             (!('selectedRouteSummary' in data) || data.selectedRouteSummary == null || (data.selectedRouteSummary is string && data.selectedRouteSummary.size() <= 500) || (data.selectedRouteSummary is map && data.selectedRouteSummary.keys().size() <= 20)) &&
+             isOptNonNegNumber(data, 'bhada') &&
+             isOptNonNegNumber(data, 'price') &&
+             isOptNonNegNumber(data, 'tonCapacity') &&
+             isOptNonNegNumber(data, 'capacity') &&
+             isOptNonNegNumber(data, 'availableCapacity') &&
+             isOptString(data, 'status', 40) &&
+             isOptString(data, 'notes', 1000) &&
+             isOptString(data, 'description', 1000) &&
+             isOptTimestamp(data, 'createdAt') &&
+             isOptTimestamp(data, 'expiresAt') &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidLocalTrip(data) {
+      return hasRequiredFields(data, ['driverId']) &&
+             hasOnlyAllowedFields(data, [
+               'driverId', 'driverName', 'driverPhone', 'truckType',
+               'vehicleNumber', 'truckNumber', 'city', 'hourlyRate',
+               'minimumHours', 'price', 'isActive', 'status',
+               'pickupLocation', 'dropLocation', 'createdAt', 'expiresAt', 'updatedAt'
+             ]) &&
+             isReqString(data, 'driverId', 1, 128) &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverPhone', 30) &&
+             isOptString(data, 'truckType', 80) &&
+             isOptString(data, 'vehicleNumber', 40) &&
+             isOptString(data, 'truckNumber', 40) &&
+             isOptString(data, 'city', 120) &&
+             isOptNonNegNumber(data, 'hourlyRate') &&
+             isOptNonNegNumber(data, 'minimumHours') &&
+             isOptNonNegNumber(data, 'price') &&
+             isOptBool(data, 'isActive') &&
+             isOptString(data, 'status', 40) &&
+             (!('pickupLocation' in data) || data.pickupLocation == null || (data.pickupLocation is map && data.pickupLocation.keys().size() <= 15) || (data.pickupLocation is string && data.pickupLocation.size() <= 300)) &&
+             (!('dropLocation' in data) || data.dropLocation == null || (data.dropLocation is map && data.dropLocation.keys().size() <= 15) || (data.dropLocation is string && data.dropLocation.size() <= 300)) &&
+             isOptTimestamp(data, 'createdAt') &&
+             isOptTimestamp(data, 'expiresAt') &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidBookingRequest(data) {
+      return hasRequiredFields(data, ['customerId', 'status']) &&
+             hasOnlyAllowedFields(data, [
+               'customerId', 'customerName', 'customerPhone', 'driverId',
+               'driverName', 'driverPhone', 'truckNumber', 'truckId', 'truckType',
+               'pickupLocation', 'dropLocation', 'price', 'distance',
+               'goodsType', 'paymentMethod', 'paymentStatus', 'paidAt',
+               'status', 'timestamp', 'createdAt', 'updatedAt',
+               'commissionPercent', 'commissionAmount', 'commissionApplied',
+               'commissionAppliedAt', 'driverNetAmount', 'walletCredited',
+               'walletCreditedAt'
+             ]) &&
+             isReqString(data, 'customerId', 1, 128) &&
+             isOptString(data, 'customerName', 120) &&
+             isOptString(data, 'customerPhone', 30) &&
+             isOptString(data, 'driverId', 128) &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverPhone', 30) &&
+             isOptString(data, 'truckNumber', 40) &&
+             isOptString(data, 'truckId', 80) &&
+             isOptString(data, 'truckType', 80) &&
+             (!('pickupLocation' in data) || data.pickupLocation == null || (data.pickupLocation is map && data.pickupLocation.keys().size() <= 15) || (data.pickupLocation is string && data.pickupLocation.size() <= 300)) &&
+             (!('dropLocation' in data) || data.dropLocation == null || (data.dropLocation is map && data.dropLocation.keys().size() <= 15) || (data.dropLocation is string && data.dropLocation.size() <= 300)) &&
+             isOptNonNegNumber(data, 'price') &&
+             isOptNonNegNumber(data, 'distance') &&
+             isOptString(data, 'goodsType', 100) &&
+             isOptString(data, 'paymentMethod', 60) &&
+             (!('paymentStatus' in data) || data.paymentStatus in ['unpaid', 'paid', 'refunded']) &&
+             isOptTimestamp(data, 'paidAt') &&
+             data.status in [
+               'pending', 'accepted', 'arrived_pickup', 'in_transit',
+               'arrived_drop', 'completed', 'rejected', 'cancelled'
+             ] &&
+             isOptTimestamp(data, 'timestamp') &&
+             isOptTimestamp(data, 'createdAt') &&
+             isOptTimestamp(data, 'updatedAt') &&
+             (!('commissionPercent' in data) || (data.commissionPercent is number && data.commissionPercent >= 0 && data.commissionPercent <= 100)) &&
+             isOptNonNegNumber(data, 'commissionAmount') &&
+             isOptBool(data, 'commissionApplied') &&
+             isOptTimestamp(data, 'commissionAppliedAt') &&
+             isOptNonNegNumber(data, 'driverNetAmount') &&
+             isOptBool(data, 'walletCredited') &&
+             isOptTimestamp(data, 'walletCreditedAt');
+    }
+
+    function isValidBookingRequestParticipantUpdate() {
+      let prevStatus = resource.data.status;
+      let nextStatus = request.resource.data.status;
+      let statusValid =
+        nextStatus == prevStatus ||
+        (prevStatus == 'pending' && nextStatus in ['accepted', 'rejected', 'cancelled']) ||
+        (prevStatus == 'accepted' && nextStatus in ['arrived_pickup', 'in_transit', 'arrived_drop', 'completed', 'cancelled', 'rejected']) ||
+        (prevStatus == 'arrived_pickup' && nextStatus in ['in_transit', 'arrived_drop', 'completed', 'cancelled']) ||
+        (prevStatus == 'in_transit' && nextStatus in ['arrived_drop', 'completed', 'cancelled']) ||
+        (prevStatus == 'arrived_drop' && nextStatus == 'completed');
+      let paymentTransitionValid =
+        areImmutableFieldsUnchanged(['paymentStatus', 'paidAt']) ||
+        (
+          'paymentStatus' in request.resource.data &&
+          (
+            (
+              request.resource.data.paymentStatus == 'paid' &&
+              (!('paymentStatus' in resource.data) || resource.data.paymentStatus == null || resource.data.paymentStatus == 'unpaid') &&
+              (!('paidAt' in resource.data) || resource.data.paidAt == null)
+            ) ||
+            (
+              request.resource.data.paymentStatus == 'unpaid' &&
+              (!('paymentStatus' in resource.data) || resource.data.paymentStatus == null) &&
+              areImmutableFieldsUnchanged(['paidAt'])
+            )
+          )
+        );
+      return areImmutableFieldsUnchanged([
+               'customerId', 'commissionPercent', 'commissionAmount',
+               'commissionApplied', 'commissionAppliedAt', 'driverNetAmount',
+               'walletCredited', 'walletCreditedAt', 'createdAt'
+             ]) &&
+             statusValid &&
+             paymentTransitionValid;
+    }
+
+    function isValidDriverLocation(data, driverId) {
+      return hasOnlyAllowedFields(data, [
+               'driverId', 'lat', 'lng', 'latitude', 'longitude',
+               'address', 'isSharing', 'updatedAt', 'timestamp'
+             ]) &&
+             (!('driverId' in data) || data.driverId == driverId) &&
+             (!('lat' in data) || data.lat is number) &&
+             (!('lng' in data) || data.lng is number) &&
+             (!('latitude' in data) || data.latitude is number) &&
+             (!('longitude' in data) || data.longitude is number) &&
+             isOptString(data, 'address', 300) &&
+             isOptBool(data, 'isSharing') &&
+             isOptTimestamp(data, 'updatedAt') &&
+             isOptTimestamp(data, 'timestamp');
+    }
+
+    function isValidConfig(data) {
+      return hasOnlyAllowedFields(data, [
+               'commissionPercent', 'commission', 'upiId', 'maxPendingDue',
+               'perKm', 'driverSubscriptionRequired', 'enabled'
+             ]) &&
+             (!('commissionPercent' in data) || (data.commissionPercent is number && data.commissionPercent >= 0 && data.commissionPercent <= 100)) &&
+             (!('commission' in data) || (data.commission is number && data.commission >= 0 && data.commission <= 100)) &&
+             isOptString(data, 'upiId', 120) &&
+             isOptNonNegNumber(data, 'maxPendingDue') &&
+             isOptNonNegNumber(data, 'perKm') &&
+             isOptBool(data, 'driverSubscriptionRequired') &&
+             isOptBool(data, 'enabled');
+    }
+
+    function isValidRazorpaySettings(data) {
+      return hasRequiredFields(data, ['keyId', 'updatedAt']) &&
+             hasOnlyAllowedFields(data, ['keyId', 'updatedAt', 'secretVersionRef']) &&
+             data.keyId is string &&
+             data.keyId.matches('^rzp_(live|test)_[A-Za-z0-9]{6,64}$') &&
+             isValidTimestampValue(data.updatedAt) &&
+             isOptString(data, 'secretVersionRef', 300);
+    }
+
+    function isValidSubscriptionPlan(data) {
+      return hasRequiredFields(data, ['id', 'name', 'price', 'durationDays']) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'name', 'description', 'price', 'durationDays',
+               'features', 'badge', 'isPopular', 'isActive', 'sortOrder', 'isDynamic'
+             ]) &&
+             isReqString(data, 'id', 1, 80) &&
+             isReqString(data, 'name', 1, 120) &&
+             isOptString(data, 'description', 1000) &&
+             data.price is number && data.price >= 0 &&
+             data.durationDays is number && data.durationDays > 0 &&
+             (!('features' in data) || (data.features is list && data.features.size() <= 30)) &&
+             isOptString(data, 'badge', 60) &&
+             isOptBool(data, 'isPopular') &&
+             isOptBool(data, 'isActive') &&
+             isOptNonNegNumber(data, 'sortOrder') &&
+             isOptBool(data, 'isDynamic');
+    }
+
+    function isValidDriverSubscription(data) {
+      return hasRequiredFields(data, ['subscriptionId', 'driverId', 'planId', 'amount', 'status']) &&
+             hasOnlyAllowedFields(data, [
+               'subscriptionId', 'driverId', 'driverName', 'driverPhone',
+               'truckNumber', 'planId', 'planName', 'amount', 'currency',
+               'durationDays', 'paymentMethod', 'paymentMode', 'paymentReference',
+               'status', 'startedAt', 'expiresAt', 'createdAt'
+             ]) &&
+             isReqString(data, 'subscriptionId', 1, 80) &&
+             isReqString(data, 'driverId', 1, 128) &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverPhone', 30) &&
+             isOptString(data, 'truckNumber', 40) &&
+             isReqString(data, 'planId', 1, 80) &&
+             isOptString(data, 'planName', 120) &&
+             data.amount is number && data.amount >= 0 &&
+             isOptString(data, 'currency', 10) &&
+             isOptNonNegNumber(data, 'durationDays') &&
+             isOptString(data, 'paymentMethod', 60) &&
+             isOptString(data, 'paymentMode', 40) &&
+             isOptString(data, 'paymentReference', 120) &&
+             data.status in ['active', 'expired', 'cancelled'] &&
+             isOptTimestamp(data, 'startedAt') &&
+             isOptTimestamp(data, 'expiresAt') &&
+             isOptTimestamp(data, 'createdAt');
+    }
+
+    function isValidCommissionLedgerEntry(data) {
+      return hasRequiredFields(data, ['entryId', 'driverId', 'type', 'amount', 'status', 'createdAt']) &&
+             hasOnlyAllowedFields(data, [
+               'entryId', 'driverId', 'driverName', 'driverPhone', 'type',
+               'bookingId', 'tripRoute', 'tripFare', 'commissionPercent',
+               'amount', 'driverNetAmount', 'balanceBefore', 'balanceAfter',
+               'adminWalletBefore', 'adminWalletAfter', 'paymentMethod',
+               'paymentReference', 'paymentMode', 'status', 'note', 'createdAt'
+             ]) &&
+             isReqString(data, 'entryId', 1, 80) &&
+             isReqString(data, 'driverId', 1, 128) &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverPhone', 30) &&
+             data.type in ['wallet_split', 'commission_due', 'k3_payment', 'driver_payout', 'adjustment'] &&
+             isOptString(data, 'bookingId', 80) &&
+             isOptString(data, 'tripRoute', 300) &&
+             isOptNonNegNumber(data, 'tripFare') &&
+             (!('commissionPercent' in data) || (data.commissionPercent is number && data.commissionPercent >= 0 && data.commissionPercent <= 100)) &&
+             data.amount is number && data.amount >= 0 &&
+             isOptNonNegNumber(data, 'driverNetAmount') &&
+             isOptNonNegNumber(data, 'balanceBefore') &&
+             isOptNonNegNumber(data, 'balanceAfter') &&
+             isOptNonNegNumber(data, 'adminWalletBefore') &&
+             isOptNonNegNumber(data, 'adminWalletAfter') &&
+             isOptString(data, 'paymentMethod', 60) &&
+             isOptString(data, 'paymentReference', 120) &&
+             isOptString(data, 'paymentMode', 40) &&
+             data.status in ['recorded', 'paid', 'void'] &&
+             isOptString(data, 'note', 500) &&
+             isValidTimestampValue(data.createdAt);
+    }
+
+    function isValidFeePayment(data) {
+      return hasRequiredFields(data, ['paymentId', 'driverId', 'amount', 'status', 'createdAt']) &&
+             hasOnlyAllowedFields(data, [
+               'paymentId', 'driverId', 'driverName', 'driverPhone', 'amount',
+               'currency', 'paymentMethod', 'paymentMode', 'paymentReference',
+               'upiId', 'pendingBefore', 'pendingAfter', 'status', 'createdAt'
+             ]) &&
+             isReqString(data, 'paymentId', 1, 80) &&
+             isReqString(data, 'driverId', 1, 128) &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverPhone', 30) &&
+             data.amount is number && data.amount > 0 &&
+             isOptString(data, 'currency', 10) &&
+             isOptString(data, 'paymentMethod', 60) &&
+             isOptString(data, 'paymentMode', 40) &&
+             isOptString(data, 'paymentReference', 120) &&
+             isOptString(data, 'upiId', 120) &&
+             isOptNonNegNumber(data, 'pendingBefore') &&
+             isOptNonNegNumber(data, 'pendingAfter') &&
+             data.status in ['paid', 'pending', 'failed'] &&
+             isValidTimestampValue(data.createdAt);
+    }
+
+    function isValidAdminWallet(data) {
+      return hasRequiredFields(data, ['walletId', 'balance', 'updatedAt']) &&
+             hasOnlyAllowedFields(data, [
+               'walletId', 'balance', 'totalCommissionEarned',
+               'totalPayoutsProcessed', 'totalOrdersSettled', 'currency',
+               'updatedAt'
+             ]) &&
+             isReqString(data, 'walletId', 1, 60) &&
+             data.balance is number && data.balance >= 0 &&
+             isOptNonNegNumber(data, 'totalCommissionEarned') &&
+             isOptNonNegNumber(data, 'totalPayoutsProcessed') &&
+             isOptNonNegNumber(data, 'totalOrdersSettled') &&
+             isOptString(data, 'currency', 10) &&
+             isValidTimestampValue(data.updatedAt);
+    }
+
+    function isValidDriverWallet(data, driverId) {
+      return hasRequiredFields(data, ['driverId', 'balance', 'updatedAt']) &&
+             hasOnlyAllowedFields(data, [
+               'driverId', 'driverName', 'driverPhone', 'truckNumber',
+               'balance', 'totalEarned', 'totalGrossVolume',
+               'totalCommissionCut', 'totalWithdrawn', 'currency', 'updatedAt'
+             ]) &&
+             isReqString(data, 'driverId', 1, 128) &&
+             data.driverId == driverId &&
+             isOptString(data, 'driverName', 120) &&
+             isOptString(data, 'driverPhone', 30) &&
+             isOptString(data, 'truckNumber', 40) &&
+             data.balance is number && data.balance >= 0 &&
+             isOptNonNegNumber(data, 'totalEarned') &&
+             isOptNonNegNumber(data, 'totalGrossVolume') &&
+             isOptNonNegNumber(data, 'totalCommissionCut') &&
+             isOptNonNegNumber(data, 'totalWithdrawn') &&
+             isOptString(data, 'currency', 10) &&
+             isValidTimestampValue(data.updatedAt);
+    }
+
+    function isValidWalletTransaction(data) {
+      return hasRequiredFields(data, [
+               'txId', 'walletType', 'ownerId', 'direction', 'category',
+               'amount', 'createdAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'txId', 'walletType', 'ownerId', 'driverId', 'driverName',
+               'direction', 'category', 'bookingId', 'grossAmount',
+               'commissionPercent', 'commissionAmount', 'amount',
+               'balanceBefore', 'balanceAfter', 'paymentMethod',
+               'paymentReference', 'note', 'createdAt'
+             ]) &&
+             isReqString(data, 'txId', 1, 80) &&
+             data.walletType in ['admin', 'driver'] &&
+             isReqString(data, 'ownerId', 1, 128) &&
+             isOptString(data, 'driverId', 128) &&
+             isOptString(data, 'driverName', 120) &&
+             data.direction in ['credit', 'debit'] &&
+             data.category in [
+               'commission_credit', 'order_earning', 'driver_payout',
+               'admin_withdrawal', 'adjustment'
+             ] &&
+             isOptString(data, 'bookingId', 80) &&
+             isOptNonNegNumber(data, 'grossAmount') &&
+             (!('commissionPercent' in data) || (data.commissionPercent is number && data.commissionPercent >= 0 && data.commissionPercent <= 100)) &&
+             isOptNonNegNumber(data, 'commissionAmount') &&
+             data.amount is number && data.amount >= 0 &&
+             isOptNonNegNumber(data, 'balanceBefore') &&
+             isOptNonNegNumber(data, 'balanceAfter') &&
+             isOptString(data, 'paymentMethod', 60) &&
+             isOptString(data, 'paymentReference', 120) &&
+             isOptString(data, 'note', 500) &&
+             isValidTimestampValue(data.createdAt);
+    }
+
+    function isValidVehicleLogoUrl(val) {
+      return val is string &&
+             val.size() <= 250000 &&
+             (val == '' ||
+              val.matches('^https://.*') ||
+              val.matches('^http://.*') ||
+              val.matches('^/.*') ||
+              val.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,.*'));
+    }
+
+    function isValidVehicle(data) {
+      return hasRequiredFields(data, ['id', 'name']) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'name', 'category', 'defaultCapacity', 'capacityTon',
+               'dimensions', 'description', 'logoUrl', 'presetLogoKey',
+               'logoType', 'isActive', 'sortOrder',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isReqString(data, 'id', 1, 80) &&
+             isReqString(data, 'name', 1, 80) &&
+             isOptString(data, 'category', 80) &&
+             isOptString(data, 'defaultCapacity', 50) &&
+             isOptNonNegNumber(data, 'capacityTon') &&
+             isOptString(data, 'dimensions', 100) &&
+             isOptString(data, 'description', 500) &&
+             (!('logoUrl' in data) || data.logoUrl == null || isValidVehicleLogoUrl(data.logoUrl)) &&
+             isOptString(data, 'presetLogoKey', 120) &&
+             (!('logoType' in data) || data.logoType == null || data.logoType in ['preset', 'upload', 'url']) &&
+             isOptBool(data, 'isActive') &&
+             isOptNonNegNumber(data, 'sortOrder') &&
+             isOptTimestamp(data, 'createdAt') &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidAdvertiseBannerImageUrl(val) {
+      return val is string &&
+             val.size() >= 1 &&
+             val.size() <= 500000 &&
+             (val.matches('^https://.*') ||
+              val.matches('^http://.*') ||
+              val.matches('^/.*') ||
+              val.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,.*'));
+    }
+
+    function isValidAdvertiseBanner(data) {
+      return hasRequiredFields(data, ['id', 'imageUrl', 'visibleToDriver', 'visibleToCustomer']) &&
+             hasOnlyAllowedFields(data, [
+               'id', 'imageUrl', 'imageType', 'visibleToDriver',
+               'visibleToCustomer', 'isActive', 'sortOrder',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isReqString(data, 'id', 1, 80) &&
+             isValidAdvertiseBannerImageUrl(data.imageUrl) &&
+             (!('imageType' in data) || data.imageType == null || data.imageType in ['upload', 'url']) &&
+             data.visibleToDriver is bool &&
+             data.visibleToCustomer is bool &&
+             isOptBool(data, 'isActive') &&
+             isOptNonNegNumber(data, 'sortOrder') &&
+             isOptTimestamp(data, 'createdAt') &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidRcadharCounterValue(val) {
+      return val is number && val >= 0 && val <= 1000000000;
+    }
+
+    function isOptRcadharCounter(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             isValidRcadharCounterValue(data[field]);
+    }
+
+    function isValidRcadharSummary(data) {
+      return data.keys().size() >= 1 &&
+             hasOnlyAllowedFields(data, [
+               'totalCalls', 'totalLiveCreditsUsed', 'totalSuccess',
+               'totalFailed', 'totalAadhaarOtpSend', 'totalAadhaarVerify',
+               'totalRcVerify', 'updatedAt'
+             ]) &&
+             isOptRcadharCounter(data, 'totalCalls') &&
+             isOptRcadharCounter(data, 'totalLiveCreditsUsed') &&
+             isOptRcadharCounter(data, 'totalSuccess') &&
+             isOptRcadharCounter(data, 'totalFailed') &&
+             isOptRcadharCounter(data, 'totalAadhaarOtpSend') &&
+             isOptRcadharCounter(data, 'totalAadhaarVerify') &&
+             isOptRcadharCounter(data, 'totalRcVerify') &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isRcadharCounterAtMost(data, field, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is number && data[field] <= maxVal);
+    }
+
+    function isRcadharSummaryInitialBounded(data) {
+      return isRcadharCounterAtMost(data, 'totalCalls', 100) &&
+             isRcadharCounterAtMost(data, 'totalLiveCreditsUsed', 100) &&
+             isRcadharCounterAtMost(data, 'totalSuccess', 100) &&
+             isRcadharCounterAtMost(data, 'totalFailed', 100) &&
+             isRcadharCounterAtMost(data, 'totalAadhaarOtpSend', 100) &&
+             isRcadharCounterAtMost(data, 'totalAadhaarVerify', 100) &&
+             isRcadharCounterAtMost(data, 'totalRcVerify', 100);
+    }
+
+    function isRcadharCounterMonotonic(data, prev, field) {
+      return (
+        (!(field in prev) || !(prev[field] is number)) &&
+        isRcadharCounterAtMost(data, field, 100)
+      ) || (
+        field in prev &&
+        prev[field] is number &&
+        field in data &&
+        isValidRcadharCounterValue(data[field]) &&
+        data[field] >= prev[field] &&
+        data[field] <= prev[field] + 100
+      );
+    }
+
+    function isRcadharSummaryMonotonic(data, prev) {
+      return isRcadharCounterMonotonic(data, prev, 'totalCalls') &&
+             isRcadharCounterMonotonic(data, prev, 'totalLiveCreditsUsed') &&
+             isRcadharCounterMonotonic(data, prev, 'totalSuccess') &&
+             isRcadharCounterMonotonic(data, prev, 'totalFailed') &&
+             isRcadharCounterMonotonic(data, prev, 'totalAadhaarOtpSend') &&
+             isRcadharCounterMonotonic(data, prev, 'totalAadhaarVerify') &&
+             isRcadharCounterMonotonic(data, prev, 'totalRcVerify');
+    }
+
+    function isValidRcadharLog(data) {
+      return hasRequiredFields(data, [
+               'type', 'provider', 'isLive', 'creditsUsed',
+               'status', 'driverId', 'createdAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'type', 'provider', 'isLive', 'creditsUsed', 'status',
+               'driverId', 'driverPhone', 'documentNumber', 'requestId',
+               'verifiedName', 'vehicleClass', 'rcStatus', 'errorMessage',
+               'createdAt', 'createdAtIso'
+             ]) &&
+             data.type in ['aadhaar_otp_send', 'aadhaar_otp_verify', 'rc_verify'] &&
+             data.provider in ['quickekyc', 'unifers_ai', 'sandbox'] &&
+             data.isLive is bool &&
+             data.creditsUsed is number &&
+             data.creditsUsed >= 0 &&
+             data.creditsUsed <= 10 &&
+             (data.isLive == true || data.creditsUsed == 0) &&
+             data.status in ['success', 'failed'] &&
+             isReqString(data, 'driverId', 1, 128) &&
+             isOptString(data, 'driverPhone', 40) &&
+             isOptString(data, 'documentNumber', 64) &&
+             (!('documentNumber' in data) ||
+              data.documentNumber == null ||
+              (data.documentNumber is string &&
+               !data.documentNumber.matches('^[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}$'))) &&
+             isOptString(data, 'requestId', 120) &&
+             isOptString(data, 'verifiedName', 160) &&
+             isOptString(data, 'vehicleClass', 120) &&
+             isOptString(data, 'rcStatus', 80) &&
+             isOptString(data, 'errorMessage', 1000) &&
+             isValidTimestampValue(data.createdAt) &&
+             isOptTimestamp(data, 'createdAtIso');
+    }
+
+    // ===========================================================
+    // Collection Rules
+    // ===========================================================
+
+    // 1. Users (PII-protected: owner + admin only)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if (isAdmin() && isValidUserCommon(request.resource.data)) ||
+                       (isOwner(userId) && isValidUserSelfCreate(request.resource.data, userId));
+      allow update: if (isAdmin() && isValidUserCommon(request.resource.data)) ||
+                       (isOwner(userId) && isValidUserSelfUpdate(request.resource.data));
+      allow delete: if isAdmin();
+    }
+
+    // 2. Fleet Trucks Catalog (Publicly browsable; initial seed or admin write)
+    match /fleet_trucks/{truckId} {
+      allow read: if true;
+      allow create: if isValidFleetTruck(request.resource.data) && (
+        isAdmin() ||
+        truckId in [
+          'truck-tata-ace', 'truck-bolero-maxi', 'truck-dost-strong',
+          'truck-tata-407', 'truck-eicher-pro', 'truck-bharatbenz-1617r',
+          'truck-tata-signa-container', 'truck-volvo-fh16-trailer'
+        ]
+      );
+      allow update: if isAdmin() && isValidFleetTruck(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 3. Full-Truck Bookings (Owner + Admin; exact bookingId lookup for tracking)
+    match /bookings/{bookingId} {
+      allow get: if isAdmin() ||
+                    (isSignedInNonAnon() && resource.data.userId == request.auth.uid) ||
+                    (resource == null || ('bookingId' in resource.data && bookingId == resource.data.bookingId));
+      allow list: if isAdmin() ||
+                     (isSignedInNonAnon() && resource.data.userId == request.auth.uid);
+      allow create: if isValidBooking(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         request.resource.data.userId == request.auth.uid &&
+         request.resource.data.bookingStatus in ['Booking Confirmed', 'In Transit'])
+      );
+      allow update: if isValidBooking(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         resource.data.userId == request.auth.uid &&
+         isValidBookingOwnerUpdate())
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 4. Payments (Owner read/create, Admin full read/update/delete)
+    match /payments/{paymentId} {
+      allow read: if isAdmin() ||
+                     (isSignedInNonAnon() && resource.data.userId == request.auth.uid);
+      allow create: if isValidPayment(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() && request.resource.data.userId == request.auth.uid)
+      );
+      allow update: if isAdmin() && isValidPayment(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 5. Notifications (Owner read & mark read; authenticated create; admin full access)
+    match /notifications/{notificationId} {
+      allow read: if isAdmin() ||
+                     (isSignedInNonAnon() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedInNonAnon() &&
+                       isValidNotification(request.resource.data) &&
+                       (isAdmin() || request.resource.data.read == false);
+      allow update: if isValidNotification(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         resource.data.userId == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) &&
+         request.resource.data.read is bool)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 6. Reviews (Public read; authenticated create for own userId; initial seed allowed)
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if (isAdmin() && isValidReviewCommon(request.resource.data)) ||
+                       (isSignedInNonAnon() &&
+                        request.resource.data.userId == request.auth.uid &&
+                        isValidReview(request.resource.data)) ||
+                       (reviewId in ['review-1', 'review-2', 'review-3'] &&
+                        isValidReviewCommon(request.resource.data));
+      allow update: if isAdmin() && isValidReviewCommon(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 7. Support Requests (Owner read/create; Admin read/update/delete)
+    match /support_requests/{ticketId} {
+      allow read: if isAdmin() ||
+                     (isSignedInNonAnon() && resource.data.userId == request.auth.uid);
+      allow create: if isValidSupportRequest(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         request.resource.data.userId == request.auth.uid &&
+         request.resource.data.status == 'Open')
+      );
+      allow update: if isAdmin() && isValidSupportRequest(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 8. Shared Routes (Public read; driver create/update/delete; capacity updates on part-load)
+    match /shared_routes/{routeId} {
+      allow read: if true;
+      allow create: if isValidSharedRoute(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() && request.resource.data.driverId == request.auth.uid) ||
+        routeId in [
+          'route-sangli-satara', 'route-kolhapur-sangli', 'route-pune-mumbai',
+          'route-nashik-thane', 'route-kolhapur-pune', 'route-nagpur-sambhajinagar'
+        ]
+      );
+      allow update: if isValidSharedRoute(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         resource.data.driverId == request.auth.uid &&
+         areImmutableFieldsUnchanged(['driverId', 'createdAt'])) ||
+        (isSignedInNonAnon() &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availableCapacity', 'status']))
+      );
+      allow delete: if isAdmin() ||
+                       (isSignedInNonAnon() && resource.data.driverId == request.auth.uid);
+    }
+
+    // 9. Part-Load Bookings (Customer/Driver/Admin read & update; authenticated create)
+    match /part_load_bookings/{bookingId} {
+      allow read: if isAdmin() ||
+                     (isSignedInNonAnon() &&
+                      (resource.data.customerId == request.auth.uid ||
+                       resource.data.driverId == request.auth.uid));
+      allow create: if isValidPartLoadBooking(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         request.resource.data.customerId == request.auth.uid &&
+         request.resource.data.bookingStatus == 'Pending')
+      );
+      allow update: if isValidPartLoadBooking(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         resource.data.driverId == request.auth.uid &&
+         areImmutableFieldsUnchanged([
+           'bookingId', 'routeId', 'customerId', 'driverId',
+           'cargoWeight', 'totalFare', 'handlingCharge', 'createdAt'
+         ]) &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['bookingStatus', 'rejectionReason', 'trackingHistory'])) ||
+        (isSignedInNonAnon() &&
+         resource.data.customerId == request.auth.uid &&
+         areImmutableFieldsUnchanged([
+           'bookingId', 'routeId', 'customerId', 'driverId',
+           'cargoWeight', 'totalFare', 'handlingCharge', 'createdAt'
+         ]) &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['bookingStatus', 'trackingHistory']) &&
+         resource.data.bookingStatus in ['Pending', 'Accepted'] &&
+         request.resource.data.bookingStatus == 'Cancelled')
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 10. Admin & Android Ground-Truth Collections
+    match /trucks/{truckId} {
+      allow read: if isAdmin() || isSignedInNonAnon();
+      allow create: if isValidTruck(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() && request.resource.data.driverId == request.auth.uid)
+      );
+      allow update: if isValidTruck(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         resource.data.driverId == request.auth.uid &&
+         areImmutableFieldsUnchanged(['driverId', 'verified', 'createdAt']))
+      );
+      allow delete: if isAdmin() ||
+                       (isSignedInNonAnon() && resource.data.driverId == request.auth.uid);
+    }
+
+    match /route_posts/{postId} {
+      allow read: if isAdmin() || isSignedInNonAnon();
+      allow create: if isValidRoutePost(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() && request.resource.data.driverId == request.auth.uid)
+      );
+      allow update: if isValidRoutePost(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         resource.data.driverId == request.auth.uid &&
+         areImmutableFieldsUnchanged(['driverId', 'createdAt']))
+      );
+      allow delete: if isAdmin() ||
+                       (isSignedInNonAnon() && resource.data.driverId == request.auth.uid);
+    }
+
+    match /local_trips/{tripId} {
+      allow read: if isAdmin() || isSignedInNonAnon();
+      allow create: if isValidLocalTrip(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() && request.resource.data.driverId == request.auth.uid)
+      );
+      allow update: if isValidLocalTrip(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         resource.data.driverId == request.auth.uid &&
+         areImmutableFieldsUnchanged(['driverId', 'createdAt']))
+      );
+      allow delete: if isAdmin() ||
+                       (isSignedInNonAnon() && resource.data.driverId == request.auth.uid);
+    }
+
+    match /booking_requests/{requestId} {
+      allow read: if isAdmin() ||
+                     (isSignedInNonAnon() &&
+                      (resource.data.customerId == request.auth.uid ||
+                       resource.data.driverId == request.auth.uid));
+      allow create: if isValidBookingRequest(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         request.resource.data.customerId == request.auth.uid &&
+         request.resource.data.status == 'pending' &&
+         (!('commissionApplied' in request.resource.data) || request.resource.data.commissionApplied == false) &&
+         (!('walletCredited' in request.resource.data) || request.resource.data.walletCredited == false) &&
+         (!('paymentStatus' in request.resource.data) || request.resource.data.paymentStatus in ['unpaid', 'paid']))
+      );
+      allow update: if isValidBookingRequest(request.resource.data) && (
+        isAdmin() ||
+        (isSignedInNonAnon() &&
+         (resource.data.customerId == request.auth.uid ||
+          resource.data.driverId == request.auth.uid) &&
+         isValidBookingRequestParticipantUpdate())
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /driver_locations/{driverId} {
+      allow get: if isAdmin() || isSignedInNonAnon();
+      allow list: if isAdmin();
+      allow create, update: if isValidDriverLocation(request.resource.data, driverId) &&
+                               (isAdmin() || isOwner(driverId));
+      allow delete: if isAdmin() || isOwner(driverId);
+    }
+
+    match /config/{configId} {
+      allow read: if isAdmin() || isSignedInNonAnon();
+      allow create, update: if isAdmin() && isValidConfig(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /subscription_plans/{planId} {
+      allow read: if isAdmin() || isSignedInNonAnon();
+      allow create, update: if isAdmin() && isValidSubscriptionPlan(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /driver_subscriptions/{subId} {
+      allow read: if isAdmin() ||
+                     (isSignedInNonAnon() && resource.data.driverId == request.auth.uid);
+      allow create, update: if isAdmin() && isValidDriverSubscription(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /k3_commission_ledger/{entryId} {
+      allow read: if isAdmin() ||
+                     (isSignedInNonAnon() && resource.data.driverId == request.auth.uid);
+      allow create, update: if isAdmin() && isValidCommissionLedgerEntry(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /k3_fee_payments/{paymentId} {
+      allow read: if isAdmin() ||
+                     (isSignedInNonAnon() && resource.data.driverId == request.auth.uid);
+      allow create, update: if isAdmin() && isValidFeePayment(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 11. Commission Split & Wallet Collections
+    match /admin_wallet/{walletId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidAdminWallet(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /driver_wallets/{driverId} {
+      allow get: if isAdmin() || isOwner(driverId);
+      allow list: if isAdmin() ||
+                     (isSignedInNonAnon() && resource.data.driverId == request.auth.uid);
+      allow create, update: if isAdmin() && isValidDriverWallet(request.resource.data, driverId);
+      allow delete: if isAdmin();
+    }
+
+    match /wallet_transactions/{txId} {
+      allow read: if isAdmin() ||
+                     (isSignedInNonAnon() &&
+                      resource.data.walletType == 'driver' &&
+                      resource.data.driverId == request.auth.uid);
+      allow create, update: if isAdmin() && isValidWalletTransaction(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 12. Razorpay Key Integration (Direct Admin writes for public `keyId`; signed-in app reads)
+    //     settings/razorpay stores { keyId, updatedAt, secretVersionRef? } only.
+    //     Fields named `keySecret`, `secret`, `key_secret`, or any unexpected field are
+    //     strictly forbidden in Firestore (secrets must never be stored in Firestore;
+    //     optional `secretVersionRef` holds only a Secret Manager version reference).
+    //     Signed-in non-anonymous users (Admin Panel, Customer Web, Android app) read
+    //     `settings/razorpay` to obtain the public `keyId`.
+    match /settings/{docId} {
+      allow read: if isAdmin() || isSignedInNonAnon();
+      allow create, update: if isAdmin() && docId == 'razorpay' && isValidRazorpaySettings(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Backend-only Razorpay order & credential version tracking
+    // (admin read-only so `secretVersionRef` is never exposed to clients).
+    match /razorpay_orders/{orderId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // 13. Vehicles Catalog (Public read for driver onboarding & customer catalog; Admin write)
+    match /vehicles/{vehicleId} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+                               isValidVehicle(request.resource.data) &&
+                               request.resource.data.id == vehicleId;
+      allow delete: if isAdmin();
+    }
+
+    // 14. Advertise Banners (Public read for customer/driver promotional banners; Admin write)
+    match /advertise_banners/{bannerId} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+                               isValidAdvertiseBanner(request.resource.data) &&
+                               request.resource.data.id == bannerId;
+      allow delete: if isAdmin();
+    }
+
+    // 15. KYC Usage & Credits (rcadhar)
+    //     - rcadhar/_summary: aggregate counters (Admin full access; signed-in non-anon drivers
+    //       can read and monotonically increment counters via merge/transaction, never reset/wipe).
+    //     - rcadhar/{docId}: per-call KYC logs (Admin full access; signed-in non-anon drivers
+    //       can create and read only their own driverId logs; raw 12-digit Aadhaar and secrets forbidden).
+    match /rcadhar/{docId} {
+      allow get: if isAdmin() ||
+                    (isSignedInNonAnon() &&
+                     (docId == '_summary' || resource.data.driverId == request.auth.uid));
+      allow list: if isAdmin() ||
+                     (isSignedInNonAnon() && resource.data.driverId == request.auth.uid);
+      allow create: if (
+        docId == '_summary' &&
+        isValidRcadharSummary(request.resource.data) &&
+        (isAdmin() || (isSignedInNonAnon() && isRcadharSummaryInitialBounded(request.resource.data)))
+      ) || (
+        docId != '_summary' &&
+        isValidRcadharLog(request.resource.data) &&
+        (isAdmin() || (isSignedInNonAnon() && request.resource.data.driverId == request.auth.uid))
+      );
+      allow update: if (
+        docId == '_summary' &&
+        isValidRcadharSummary(request.resource.data) &&
+        (
+          isAdmin() ||
+          (isSignedInNonAnon() && isRcadharSummaryMonotonic(request.resource.data, resource.data))
+        )
+      ) || (
+        docId != '_summary' &&
+        isAdmin() &&
+        isValidRcadharLog(request.resource.data)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ===========================================================
+    // Default Deny Fallback
+    // ===========================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

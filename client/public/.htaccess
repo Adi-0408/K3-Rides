@@ -1,0 +1,32 @@
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Serve index.html directly without rewriting
+  RewriteRule ^index\.html$ - [L]
+
+  # Serve existing files, directories, and symlinks as-is
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d [OR]
+  RewriteCond %{REQUEST_FILENAME} -l
+  RewriteRule ^ - [L]
+
+  # Fallback all client-side routes to index.html for React Router
+  RewriteRule . /index.html [L]
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType application/javascript .mjs
+  AddType image/webp .webp
+</IfModule>
+
+<IfModule mod_headers.c>
+  # Prevent stale caching of the SPA HTML entrypoint across deployments
+  <FilesMatch "^index\.html$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+</IfModule>

@@ -17,6 +17,7 @@ export const COLLECTIONS = {
   SETTINGS: 'settings',
   VEHICLES: 'vehicles',
   ADVERTISE_BANNERS: 'advertise_banners',
+  RCADHAR: 'rcadhar',
 };
 
 export const SUPPORTED_TRUCK_TYPES = [

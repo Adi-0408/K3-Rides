@@ -17,6 +17,8 @@ import {
   isLocalTripActive,
   subscribeCollection,
   subscribeDocument,
+  subscribeRcadharSummary,
+  subscribeRcadharLogs,
   sortAdvertiseBanners,
   extractUserWalletFields,
 } from '../services/adminFirestore';
@@ -33,6 +35,13 @@ export function useAdminFirestoreData({ activeTab } = {}) {
   const [walletVisited, setWalletVisited] = useState(
     () => activeTab === undefined || activeTab === 'wallet' || activeTab === 'commission'
   );
+  const [kycUsageVisited, setKycUsageVisited] = useState(
+    () => activeTab === undefined || activeTab === 'kyc-usage'
+  );
+  const [fsRcadharError, setFsRcadharError] = useState('');
+  const [fsRcadharLoading, setFsRcadharLoading] = useState(false);
+  const [fsRcadharSummary, setFsRcadharSummary] = useState(null);
+  const [fsRcadharLogs, setFsRcadharLogs] = useState([]);
   const [fsUsers, setFsUsers] = useState([]);
   const [fsTrucks, setFsTrucks] = useState([]);
   const [fsRoutePosts, setFsRoutePosts] = useState([]);
@@ -57,6 +66,9 @@ export function useAdminFirestoreData({ activeTab } = {}) {
   useEffect(() => {
     if (activeTab === undefined || activeTab === 'wallet' || activeTab === 'commission') {
       setWalletVisited(true);
+    }
+    if (activeTab === undefined || activeTab === 'kyc-usage') {
+      setKycUsageVisited(true);
     }
   }, [activeTab]);
 
@@ -203,6 +215,53 @@ export function useAdminFirestoreData({ activeTab } = {}) {
       walletUnsubs.forEach((u) => u && u());
     };
   }, [authUid, walletVisited]);
+
+  useEffect(() => {
+    if (!authUid) {
+      setFsRcadharError('');
+      setFsRcadharLoading(false);
+      return;
+    }
+    if (!kycUsageVisited) return;
+
+    setFsRcadharLoading(true);
+    setFsRcadharError('');
+
+    const onRcadharErr = (err) => {
+      console.warn('[Firestore] KYC usage (rcadhar) sync notice:', err?.message || err);
+      const code = err?.code || '';
+      const message = err?.message || String(err || 'Unable to sync KYC usage logs.');
+      setFsRcadharError(
+        code === 'permission-denied' ||
+          message.toLowerCase().includes('missing or insufficient permissions')
+          ? 'Firestore permission denied while reading the rcadhar collection. Ensure updated firestore.rules are deployed and your account has admin privileges.'
+          : `KYC usage sync error: ${message}`
+      );
+      setFsRcadharLoading(false);
+    };
+
+    const rcadharUnsubs = [
+      subscribeRcadharSummary(
+        (docData) => {
+          setFsRcadharError('');
+          setFsRcadharSummary(docData);
+        },
+        onRcadharErr
+      ),
+      subscribeRcadharLogs(
+        (logs) => {
+          setFsRcadharError('');
+          setFsRcadharLogs(logs);
+          setFsRcadharLoading(false);
+        },
+        onRcadharErr
+      ),
+    ];
+
+    return () => {
+      rcadharUnsubs.forEach((u) => u && u());
+    };
+  }, [authUid, kycUsageVisited]);
 
   const vehicleTypes = useMemo(() => sortVehicles(fsVehicleDocs), [fsVehicleDocs]);
   const advertiseBanners = useMemo(
@@ -727,6 +786,10 @@ export function useAdminFirestoreData({ activeTab } = {}) {
     fsLoading,
     fsError,
     fsWalletError,
+    fsRcadharLoading,
+    fsRcadharError,
+    fsRcadharSummary,
+    fsRcadharLogs,
     fsBookings,
     fsPlans,
     fsDriverSubs,

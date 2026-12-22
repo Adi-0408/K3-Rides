@@ -208,7 +208,7 @@ const GoodsReceiptModals = ({
             }}
             className="space-y-3.5 text-sm"
           >
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
                 ['consignor', 'Consignor (Sender)', 'e.g. Tata Motors Hub'],
                 ['consignee', 'Consignee (Receiver)', 'e.g. Godrej Logistics'],
@@ -228,7 +228,7 @@ const GoodsReceiptModals = ({
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
                 ['truckNo', 'Assigned Vehicle', 'e.g. MH12AB1234'],
                 ['weight', 'Total Weight (Tons)', 'e.g. 12'],

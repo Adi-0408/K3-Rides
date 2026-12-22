@@ -60,7 +60,7 @@ const AdvertiseBannerStrip = ({ audience, className = '' }) => {
             onClick={() =>
               setActiveIndex((prev) => (prev - 1 + validBanners.length) % validBanners.length)
             }
-            className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+            className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -69,7 +69,7 @@ const AdvertiseBannerStrip = ({ audience, className = '' }) => {
             type="button"
             aria-label="Next banner"
             onClick={() => setActiveIndex((prev) => (prev + 1) % validBanners.length)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+            className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

@@ -95,7 +95,7 @@ const AdminLogin = () => {
   };
 
   return (
-    <div className="admin-login min-h-screen bg-[#EDF5FD] relative flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden select-none">
+    <div className="admin-login min-h-[100dvh] bg-[#EDF5FD] relative flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden select-none">
       {/* Decorative Background Curves matching Image 1 */}
       {/* Top Left decorative curve */}
       <div 
@@ -168,7 +168,7 @@ const AdminLogin = () => {
             </div>
           </div>
 
-          <div className="px-7 sm:px-9 pb-8 pt-8">
+          <div className="px-5 sm:px-9 pb-7 sm:pb-8 pt-10">
             {/* Title & Subtitle */}
             <div className="text-center mb-6">
               <h1 className="text-2xl sm:text-[26px] font-bold text-[#0F2851] tracking-tight font-['Outfit']">

@@ -86,7 +86,7 @@ const FleetMonitorSection = () => {
                   value={filterPickup}
                   onChange={(e) => setFilterPickup(e.target.value)}
                   style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none' }}
-                  className="w-full bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer pr-1"
+                  className="w-full appearance-none bg-transparent bg-none font-semibold text-slate-800 focus:outline-none cursor-pointer pr-6"
                 >
                   <option value="Kolhapur (MH)">Kolhapur (MH)</option>
                   <option value="Mumbai (MH)">Mumbai (MH)</option>
@@ -96,6 +96,7 @@ const FleetMonitorSection = () => {
                   <option value="Aurangabad">Aurangabad</option>
                   <option value="All">All Cities</option>
                 </select>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none shrink-0" />
               </div>
             </div>
 
@@ -109,7 +110,7 @@ const FleetMonitorSection = () => {
                   value={filterDest}
                   onChange={(e) => setFilterDest(e.target.value)}
                   style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none' }}
-                  className="w-full bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer pr-1"
+                  className="w-full appearance-none bg-transparent bg-none font-semibold text-slate-800 focus:outline-none cursor-pointer pr-6"
                 >
                   <option value="Aurangabad">Aurangabad</option>
                   <option value="Mumbai (MH)">Mumbai (MH)</option>
@@ -121,6 +122,7 @@ const FleetMonitorSection = () => {
                   <option value="Solapur">Solapur</option>
                   <option value="All">All Cities</option>
                 </select>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none shrink-0" />
               </div>
             </div>
 
@@ -134,7 +136,7 @@ const FleetMonitorSection = () => {
                   value={filterTruckType}
                   onChange={(e) => setFilterTruckType(e.target.value)}
                   style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none' }}
-                  className="w-full bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer pr-1"
+                  className="w-full appearance-none bg-transparent bg-none font-semibold text-slate-800 focus:outline-none cursor-pointer pr-6"
                 >
                   <option value="Heavy Duty">Heavy Duty</option>
                   <option value="Maxi Truck">Maxi Truck</option>
@@ -143,6 +145,7 @@ const FleetMonitorSection = () => {
                   <option value="Macho Truck">Macho Truck</option>
                   <option value="All">All Types</option>
                 </select>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none shrink-0" />
               </div>
             </div>
 
@@ -156,7 +159,7 @@ const FleetMonitorSection = () => {
                   value={filterMaxCap}
                   onChange={(e) => setFilterMaxCap(e.target.value)}
                   style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none' }}
-                  className="w-full bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer pr-1"
+                  className="w-full appearance-none bg-transparent bg-none font-semibold text-slate-800 focus:outline-none cursor-pointer pr-6"
                 >
                   <option value="10 Ton">10 Ton</option>
                   <option value="16 Ton">16 Ton</option>
@@ -165,6 +168,7 @@ const FleetMonitorSection = () => {
                   <option value="40 Ton">40 Ton</option>
                   <option value="All">All Capacities</option>
                 </select>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none shrink-0" />
               </div>
             </div>
 
@@ -219,18 +223,18 @@ const FleetMonitorSection = () => {
                 key={truck._id || truck.truckNumber}
                 className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between space-y-3.5 group card-hover-lift"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-lg bg-[#FEF6E9] flex items-center justify-center shrink-0">
                       <Truck className="w-3.5 h-3.5 text-[#D60000]" />
                     </div>
-                    <h4 className="text-sm font-black text-slate-900 font-['Outfit']">
+                    <h4 className="text-sm font-black text-slate-900 font-['Outfit'] truncate">
                       {truck.truckType}
                     </h4>
                   </div>
 
                   <span
-                    className={`text-[10px] font-black px-2 py-0.5 rounded tracking-wider shrink-0 uppercase ${
+                    className={`text-[10px] font-black px-2 py-0.5 rounded tracking-wider shrink-0 uppercase whitespace-nowrap ${
                       isAvailable
                         ? 'bg-[#EAFBF3] text-[#12A150] border border-[#C5F3DB]'
                         : 'bg-amber-50 text-[#D60000] border border-[#D60000]'
@@ -240,13 +244,13 @@ const FleetMonitorSection = () => {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-slate-700 pt-0.5">
-                  <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 pt-0.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <Route className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span className="font-semibold">{truck.routeText}</span>
+                    <span className="font-semibold truncate">{truck.routeText}</span>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <Truck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     <span className="font-semibold">{truck.sizeText}</span>
                   </div>
@@ -272,22 +276,22 @@ const FleetMonitorSection = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 pt-1">
                   <button
                     type="button"
                     onClick={scrollToDownloadApp}
-                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer btn-lift bg-[#D60000] hover:bg-[#B80000] active:bg-[#990000] text-white"
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-lg text-xs font-bold whitespace-nowrap shadow-xs transition-colors cursor-pointer btn-lift bg-[#D60000] hover:bg-[#B80000] active:bg-[#990000] text-white"
                   >
-                    <Calendar className="w-3.5 h-3.5" />
+                    <Calendar className="w-3.5 h-3.5 shrink-0" />
                     <span>Book Now</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={scrollToDownloadApp}
-                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg bg-white border border-[#12A150] hover:bg-emerald-50 text-[#12A150] text-xs font-bold transition-colors cursor-pointer btn-lift"
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-lg bg-white border border-[#12A150] hover:bg-emerald-50 text-[#12A150] text-xs font-bold whitespace-nowrap transition-colors cursor-pointer btn-lift"
                   >
-                    <Phone className="w-3.5 h-3.5" />
+                    <Phone className="w-3.5 h-3.5 shrink-0" />
                     <span>Call Driver</span>
                   </button>
                 </div>

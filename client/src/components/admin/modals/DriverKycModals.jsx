@@ -578,7 +578,7 @@ const DriverKycModals = ({
                     Due ₹{profileView.duesSection.pendingDue}
                   </span>
                 </div>
-                <dl className="mt-3 grid grid-cols-3 gap-3">
+                <dl className="mt-3 grid grid-cols-1 min-[380px]:grid-cols-3 gap-3">
                   <FieldCell
                     label="Pending"
                     value={`₹${profileView.duesSection.pendingDue}`}
@@ -612,7 +612,7 @@ const DriverKycModals = ({
                     {profileView.subscriptionSection.subBadge}
                   </span>
                 </div>
-                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
+                <dl className="mt-3 grid grid-cols-1 min-[380px]:grid-cols-2 gap-x-4 gap-y-2.5">
                   <FieldCell
                     label="Plan"
                     value={
@@ -1104,7 +1104,7 @@ const DriverKycModals = ({
               <Info className="h-4 w-4 shrink-0 fill-blue-700 text-white" />
               <span>The recipient will receive this in their notifications.</span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setMessageTarget(null)}

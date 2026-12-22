@@ -99,11 +99,11 @@ const HowItWorksSection = () => {
             </p>
           </div>
 
-          <div className="inline-flex p-1.5 rounded-xl bg-white/90 border border-[#CFE8FF] shadow-xs self-start sm:self-auto shrink-0">
+          <div className="flex w-full sm:w-auto sm:inline-flex p-1.5 rounded-xl bg-white/90 border border-[#CFE8FF] shadow-xs shrink-0">
             <button
               type="button"
               onClick={() => setHowItWorksTab('customers')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 howItWorksTab === 'customers'
                   ? 'bg-[#CFE8FF] text-black border border-[#B8DCFF] shadow-xs'
                   : 'text-slate-600 hover:text-black'
@@ -114,7 +114,7 @@ const HowItWorksSection = () => {
             <button
               type="button"
               onClick={() => setHowItWorksTab('owners')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 howItWorksTab === 'owners'
                   ? 'bg-[#CFE8FF] text-black border border-[#B8DCFF] shadow-xs'
                   : 'text-slate-600 hover:text-black'
@@ -131,28 +131,33 @@ const HowItWorksSection = () => {
               <div
                 key={id}
                 onClick={() => toggleStep(id)}
-                className={`process-step-item ${stepClass} bg-white p-6 sm:p-7 rounded-2xl border border-[#CFE8FF] shadow-sm hover:border-[#D60000] hover:shadow-md transition-all cursor-pointer group card-hover-lift`}
+                className={`process-step-item ${stepClass} bg-white p-5 sm:p-7 rounded-2xl border border-[#CFE8FF] shadow-sm hover:border-[#D60000] hover:shadow-md transition-all cursor-pointer group card-hover-lift`}
               >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-5 sm:gap-6">
-                    <span className="text-3xl sm:text-4xl font-black text-black font-['Outfit'] tracking-tight w-12 sm:w-14">
-                      {num}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                  <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-6 shrink-0">
+                    <div className="flex items-center gap-3 sm:gap-6">
+                      <span className="text-2xl sm:text-4xl font-black text-black font-['Outfit'] tracking-tight sm:w-14 shrink-0">
+                        {num}
+                      </span>
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#CFE8FF] border border-[#B8DCFF] flex items-center justify-center text-[#D60000] shrink-0 group-hover:scale-105 transition-transform">
+                        <Icon className="w-5 h-5 text-[#D60000]" />
+                      </div>
+                    </div>
+                    <span className="sm:hidden text-xl font-bold text-slate-400 group-hover:text-[#D60000] transition-colors shrink-0 w-6 text-center">
+                      {expandedStep === id ? '−' : '+'}
                     </span>
-                    <div className="w-11 h-11 rounded-xl bg-[#CFE8FF] border border-[#B8DCFF] flex items-center justify-center text-[#D60000] shrink-0 group-hover:scale-105 transition-transform">
-                      <Icon className="w-5 h-5 text-[#D60000]" />
-                    </div>
-                    <div>
-                      <h3 className="text-base sm:text-lg font-bold text-black">{title}</h3>
-                      <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{summary}</p>
-                    </div>
                   </div>
-                  <span className="text-xl font-bold text-slate-400 group-hover:text-[#D60000] transition-colors shrink-0 w-6 text-center">
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-base sm:text-lg font-bold text-black">{title}</h3>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5 leading-relaxed">{summary}</p>
+                  </div>
+                  <span className="hidden sm:block text-xl font-bold text-slate-400 group-hover:text-[#D60000] transition-colors shrink-0 w-6 text-center">
                     {expandedStep === id ? '−' : '+'}
                   </span>
                 </div>
 
                 {expandedStep === id && (
-                  <div className="mt-4 pt-4 border-t border-[#CFE8FF]/60 text-xs text-slate-600 pl-16 sm:pl-20 animate-fade-up">
+                  <div className="mt-4 pt-4 border-t border-[#CFE8FF]/60 text-xs sm:text-sm text-slate-600 pl-0 sm:pl-20 animate-fade-up">
                     <p className="leading-relaxed">{detail}</p>
                   </div>
                 )}

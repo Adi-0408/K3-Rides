@@ -35,7 +35,7 @@ const DashboardOverviewTab = ({
             Real-time overview of drivers, customers, and active load operations across the K3 network.
           </p>
         </div>
-        <span className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 shrink-0">
+        <span className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-2xl sm:rounded-full text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 w-fit shrink-0">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> System Live &amp; Operational
         </span>
       </div>
@@ -84,7 +84,7 @@ const DashboardOverviewTab = ({
             style={{ background: c.cardBg, border: `1px solid ${T.border}` }}
             className="p-4 sm:p-5 rounded-xl hover:opacity-95 transition-all cursor-pointer group"
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span
                 style={{ color: '#FFFFFF' }}
                 className="text-xs font-bold uppercase tracking-wider"

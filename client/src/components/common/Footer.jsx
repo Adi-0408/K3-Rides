@@ -6,7 +6,7 @@ const Footer = () => {
   return (
     <footer className="relative z-10 bg-transparent text-slate-800 pt-10 pb-6 border-t border-slate-200/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10 pb-8 border-b border-slate-200/70">
+        <div className="grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10 pb-8 border-b border-slate-200/70">
           {/* Col 1: K3 TRANSPORT BRANDING */}
           <div className="space-y-4">
             <Link to="/" className="inline-block group">
@@ -159,7 +159,7 @@ const Footer = () => {
                 </div>
                 <a
                   href="mailto:support@k3transport.com"
-                  className="font-medium hover:text-[#FF202A] hover:drop-shadow-[0_0_8px_rgba(255,32,42,0.65)] transition-all duration-200"
+                  className="font-medium break-all sm:break-normal hover:text-[#FF202A] hover:drop-shadow-[0_0_8px_rgba(255,32,42,0.65)] transition-all duration-200"
                 >
                   support@k3transport.com
                 </a>
@@ -169,7 +169,7 @@ const Footer = () => {
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-600 sm:pr-14">
+        <div className="pt-6 pb-12 sm:pb-0 flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 text-xs text-slate-600 text-center sm:text-left sm:pr-14">
           <p>© 2026 K3 Transport. All rights reserved.</p>
 
           <div className="flex items-center gap-4">

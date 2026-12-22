@@ -81,7 +81,7 @@ const BillingActionModals = ({
                 className="w-full px-3.5 py-2.5 rounded-xl outline-none focus:border-blue-500 placeholder-slate-400"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label style={{ color: T.text }} className="block font-bold mb-1.5">
                   Phone Number

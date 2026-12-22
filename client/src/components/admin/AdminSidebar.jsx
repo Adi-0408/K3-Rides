@@ -13,7 +13,7 @@ const AdminSidebar = ({
   <>
     <aside
       style={{ background: T.sidebar, borderRight: `1px solid ${T.sidebarBorder}` }}
-      className={`fixed inset-y-0 left-0 z-40 w-64 flex flex-col justify-between transition-transform duration-300 lg:static lg:translate-x-0 h-screen shrink-0 overflow-y-auto overscroll-contain select-none ${
+      className={`fixed inset-y-0 left-0 z-40 w-64 flex flex-col justify-between transition-transform duration-300 lg:static lg:translate-x-0 h-[100dvh] lg:h-screen shrink-0 overflow-y-auto overscroll-contain select-none ${
         sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
       }`}
     >
@@ -97,7 +97,7 @@ const AdminSidebar = ({
           <img
             src="/images/admin-sidebar-truck.png"
             alt="K3 Fleet Truck"
-            className="w-full h-20 sm:h-22 object-cover rounded-xl"
+            className="w-full h-20 object-cover rounded-xl"
             style={{ opacity: 0.85 }}
           />
         </div>

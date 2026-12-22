@@ -39,17 +39,17 @@ const TrustVerificationSection = () => (
           Confirmed Vehicles.
         </h2>
         <div>
-          <p className="text-xs sm:text-sm md:text-base text-slate-800 font-medium inline-block bg-white/85 backdrop-blur-xs px-4 py-1.5 rounded-full border border-white/60 shadow-2xs">
+          <p className="text-xs sm:text-sm md:text-base text-slate-800 font-medium inline-block bg-white/85 backdrop-blur-xs px-4 py-1.5 rounded-2xl sm:rounded-full border border-white/60 shadow-2xs">
             We verify every driver and truck, so you can book with confidence.
           </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 lg:gap-8">
         {VERIFICATION_CARDS.map(({ icon: Icon, title, desc, checks }) => (
           <div
             key={title}
-            className="bg-white p-7 rounded-3xl border border-[#CFE8FF] shadow-sm hover:border-[#D60000] hover:shadow-md transition-all space-y-5 flex flex-col justify-between card-hover-lift"
+            className="bg-white p-5 sm:p-7 rounded-3xl border border-[#CFE8FF] shadow-sm hover:border-[#D60000] hover:shadow-md transition-all space-y-5 flex flex-col justify-between card-hover-lift"
           >
             <div className="space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-[#CFE8FF] border border-[#B8DCFF] flex items-center justify-center text-[#D60000]">

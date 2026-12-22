@@ -636,9 +636,9 @@ const AdminDashboard = () => {
   return (
     <div
       style={{ background: T.bg, color: T.text }}
-      className="admin-panel h-screen w-full flex overflow-hidden antialiased font-sans"
+      className="admin-panel h-[100dvh] w-full flex overflow-hidden antialiased font-sans"
     >
-      <div className="flex flex-1 h-screen w-full relative overflow-hidden">
+      <div className="flex flex-1 h-[100dvh] w-full relative overflow-hidden">
         <AdminSidebar
           activeTab={activeTab}
           navigateToTab={navigateToTab}
@@ -649,7 +649,7 @@ const AdminDashboard = () => {
 
         <div
           style={{ background: T.bg }}
-          className="flex-1 h-screen overflow-y-auto overscroll-contain flex flex-col min-w-0"
+          className="flex-1 h-[100dvh] overflow-y-auto overscroll-contain flex flex-col min-w-0"
         >
           <AdminHeader
             activeTab={activeTab}

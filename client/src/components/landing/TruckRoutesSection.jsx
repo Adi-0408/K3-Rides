@@ -52,20 +52,26 @@ const TruckRoutesSection = () => {
         </div>
 
         <div className="bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 lg:p-4 border-2 border-[#D4E8FC] shadow-sm space-y-2 sm:space-y-2.5 card-hover-lift">
-          <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#D60000] shadow-[0_0_8px_#D60000] animate-pulse" />
-              <span className="text-xs sm:text-xs font-black text-slate-900 font-['Outfit'] uppercase tracking-wider">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#D60000] shadow-[0_0_8px_#D60000] animate-pulse shrink-0" />
+              <span className="text-[11px] sm:text-xs font-black text-slate-900 font-['Outfit'] uppercase tracking-wider leading-tight">
                 ACTIVE ROUTE: {currentRoute.pickupCode} ─── {currentRoute.deliveryCode}
               </span>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#DCEEFE] text-[#1E40AF] text-[9px] sm:text-[10px] font-bold border border-[#C5E1FC] uppercase tracking-wider">
-              {currentRoute.transitType}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <span className="inline-flex sm:hidden items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[9px] font-black text-emerald-700 tracking-wider uppercase whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#12A150] animate-pulse" />
+                Live GPS
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#DCEEFE] text-[#1E40AF] text-[9px] sm:text-[10px] font-bold border border-[#C5E1FC] uppercase tracking-wider whitespace-nowrap">
+                {currentRoute.transitType}
+              </span>
+            </div>
           </div>
 
-          <div className="relative w-full rounded-xl sm:rounded-2xl overflow-hidden border border-[#D5E7FC] bg-gradient-to-b from-[#F0F7FE] to-[#E2F0FD] shadow-inner p-0 h-[175px] sm:h-[205px] md:h-[225px] lg:h-[230px] flex items-center justify-center">
-            <div className="absolute top-2.5 right-3.5 z-20 flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/95 backdrop-blur-md border border-[#D60000]/40 shadow-xs pointer-events-none">
+          <div className="relative w-full rounded-xl sm:rounded-2xl overflow-hidden border border-[#D5E7FC] bg-gradient-to-b from-[#F0F7FE] to-[#E2F0FD] shadow-inner p-0 aspect-[1000/270] sm:aspect-auto sm:h-[205px] md:h-[225px] lg:h-[230px] flex items-center justify-center">
+            <div className="hidden sm:flex absolute top-2.5 right-3.5 z-20 items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/95 backdrop-blur-md border border-[#D60000]/40 shadow-xs pointer-events-none">
               <span className="w-1.5 h-1.5 rounded-full bg-[#12A150] animate-pulse" />
               <span className="text-[9px] sm:text-[10px] font-black text-slate-800 tracking-wider uppercase">
                 Live GPS Active · In Transit
@@ -174,17 +180,17 @@ const TruckRoutesSection = () => {
               </g>
             </svg>
 
-            <div className="absolute top-[28%] sm:top-[28%] left-1/2 -translate-x-1/2 -translate-y-full z-20 pointer-events-none flex flex-col items-center">
-              <div className="px-3 sm:px-3.5 py-1 rounded-full bg-white border border-[#FF202A] shadow-[0_4px_18px_rgba(255,32,42,0.32)] text-[11px] sm:text-xs font-black text-slate-900 tracking-wider uppercase font-['Outfit'] flex items-center gap-1.5 animate-hub-glow select-none">
-                <span className="w-2 h-2 rounded-full bg-[#FF202A] shadow-[0_0_10px_#FF202A] animate-pulse" />
+            <div className="absolute top-[33%] sm:top-[30%] left-1/2 -translate-x-1/2 -translate-y-full z-20 pointer-events-none flex flex-col items-center max-w-[90%]">
+              <div className="px-2.5 sm:px-3.5 py-0.5 sm:py-1 rounded-full bg-white border border-[#FF202A] shadow-[0_4px_18px_rgba(255,32,42,0.32)] text-[9px] sm:text-xs font-black text-slate-900 tracking-wider uppercase font-['Outfit'] flex items-center gap-1.5 animate-hub-glow select-none whitespace-nowrap">
+                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-[#FF202A] shadow-[0_0_10px_#FF202A] animate-pulse shrink-0" />
                 <span className="text-[#0B1528] font-black">{currentRoute.hubName}</span>
               </div>
-              <div className="w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[6px] border-t-[#FF202A]" />
+              <div className="w-0 h-0 border-l-[4px] sm:border-l-[5px] border-l-transparent border-r-[4px] sm:border-r-[5px] border-r-transparent border-t-[5px] sm:border-t-[6px] border-t-[#FF202A]" />
             </div>
           </div>
         </div>
 
-        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-2.5">
+        <div className="relative z-10 grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5">
           {ACTIVE_CORRIDORS.map((c, idx) => {
             const isSelected = activeRouteIndex === idx;
             return (

@@ -21,20 +21,21 @@ const AdminHeader = ({
 }) => (
   <header
     style={{ background: 'transparent' }}
-    className="px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex items-center justify-between shrink-0"
+    className="px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex items-center justify-between gap-2 shrink-0"
   >
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
       <button
         onClick={() => setSidebarOpen(true)}
         style={{ color: T.text }}
-        className="lg:hidden p-2 rounded-xl hover:bg-slate-200/70 cursor-pointer"
+        className="lg:hidden p-2 rounded-xl hover:bg-slate-200/70 cursor-pointer shrink-0"
+        aria-label="Open admin menu"
       >
         <Menu className="w-5 h-5" />
       </button>
-      <div>
+      <div className="min-w-0">
         <h1
           style={{ color: T.text }}
-          className="text-2xl sm:text-3xl font-black tracking-tight font-['Outfit'] flex items-center gap-2"
+          className="text-lg sm:text-2xl lg:text-3xl font-black tracking-tight font-['Outfit'] truncate"
         >
           {TAB_TITLES[activeTab] || 'Admin Dashboard'}
         </h1>
@@ -51,7 +52,7 @@ const AdminHeader = ({
       </div>
     </div>
 
-    <div className="flex items-center gap-3 sm:gap-4">
+    <div className="flex items-center gap-2 sm:gap-4 shrink-0">
       <div className="relative hidden md:block w-64 lg:w-80">
         <Search
           className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2"
@@ -84,7 +85,7 @@ const AdminHeader = ({
         {notificationOpen && (
           <div
             style={{ background: T.card, border: `1px solid ${T.border}` }}
-            className="absolute right-0 mt-2 w-80 rounded-2xl shadow-xl py-3 z-50 animate-fadeIn"
+            className="fixed left-3 right-3 top-[72px] sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80 rounded-2xl shadow-xl py-3 z-50 animate-fadeIn"
           >
             <div
               style={{ borderBottom: `1px solid ${T.border}` }}

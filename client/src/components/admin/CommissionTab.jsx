@@ -635,7 +635,7 @@ const CommissionTab = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                 <span className="text-xs font-bold uppercase text-slate-500 block">
                   Customer Pays
@@ -1113,7 +1113,7 @@ const CommissionTab = ({
             </div>
 
             {/* Live Split Confirmation Box */}
-            <div className="grid grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
               <div>
                 <span className="text-xs font-bold uppercase text-slate-500 block">
                   Order Total

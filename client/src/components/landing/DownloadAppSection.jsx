@@ -91,9 +91,9 @@ const DownloadAppSection = () => {
   return (
     <section
       id="download-app"
-      className="relative w-full overflow-hidden bg-transparent py-8 lg:py-0 scroll-mt-20 reveal-on-scroll"
+      className="relative w-full overflow-hidden bg-transparent py-12 xl:py-0 scroll-mt-20 reveal-on-scroll"
     >
-      <div className="hidden lg:block relative w-full m-0 p-0">
+      <div className="hidden xl:block relative w-full m-0 p-0">
         <div className="relative w-full aspect-[1454/728] select-none overflow-hidden">
           <img
             src="/images/k3-app-section-clean-hd.jpg"
@@ -192,13 +192,13 @@ const DownloadAppSection = () => {
         </div>
       </div>
 
-      <div className="lg:hidden max-w-xl mx-auto px-4 sm:px-6 w-full flex flex-col items-center gap-8 text-center sm:text-left">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#D5E7FC] shadow-2xs">
-          <Download className="w-3.5 h-3.5 text-[#1E40AF]" />
-          <span className="text-xs font-bold text-slate-800 tracking-tight">
+      <div className="xl:hidden max-w-xl mx-auto px-4 sm:px-6 w-full flex flex-col items-center gap-7 sm:gap-8 text-center">
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#D5E7FC] shadow-2xs max-w-full">
+          <Download className="w-3.5 h-3.5 text-[#1E40AF] shrink-0" />
+          <span className="text-xs font-bold text-slate-800 tracking-tight truncate">
             Download the K3 Transport App
           </span>
-          <span className="w-4 h-4 rounded-full bg-[#D60000] flex items-center justify-center text-white shadow-2xs">
+          <span className="w-4 h-4 rounded-full bg-[#D60000] flex items-center justify-center text-white shadow-2xs shrink-0">
             <ArrowUpRight className="w-2.5 h-2.5 stroke-[2.5]" />
           </span>
         </div>
@@ -229,7 +229,7 @@ const DownloadAppSection = () => {
 
         <StoreButtons />
 
-        <div className="relative w-[280px] sm:w-[300px] aspect-[9/18.8] bg-[#0A101D] rounded-[44px] p-2.5 shadow-2xl border-[4px] border-slate-700/80 ring-1 ring-black/40 mt-2">
+        <div className="relative w-full max-w-[270px] sm:max-w-[300px] aspect-[9/18.8] bg-[#0A101D] rounded-[40px] sm:rounded-[44px] p-2.5 shadow-2xl border-[4px] border-slate-700/80 ring-1 ring-black/40 mt-2">
           <div className="absolute top-4 left-1/2 -translate-x-1/2 w-24 h-5 bg-black rounded-full z-30 flex items-center justify-end pr-2 gap-1.5 pointer-events-none">
             <span className="w-2.5 h-2.5 rounded-full bg-[#101827] border border-slate-800" />
             <span className="w-1.5 h-1.5 rounded-full bg-[#052e16] border border-emerald-500/60" />

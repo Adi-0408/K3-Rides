@@ -52,7 +52,7 @@ const PanIndiaSection = () => (
                   />
 
                   <span
-                    className="relative flex items-center justify-center w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full shadow-md transition-transform duration-200 group-hover/pin:scale-130"
+                    className="relative flex items-center justify-center w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full shadow-md transition-transform duration-200 group-hover/pin:scale-125"
                     style={{
                       backgroundColor:
                         pin.type === 'mini-metro'
@@ -81,12 +81,12 @@ const PanIndiaSection = () => (
         </div>
 
         <div className="lg:col-span-6 space-y-4 sm:space-y-5 card-slide-right">
-          <div className="bg-white p-5 sm:p-5.5 rounded-[22px] border border-slate-100 shadow-[5px_3px_0px_0px_#0066FF,0_10px_22px_-2px_rgba(0,102,255,0.20)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[7px_4px_0px_0px_#0066FF,0_16px_28px_-2px_rgba(0,102,255,0.30)] flex items-center gap-4 sm:gap-5 premium-card-stagger card-stagger-1 group">
-            <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[#EBF4FE] border border-[#D0E4FD] flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
+          <div className="bg-white p-4 sm:p-5 rounded-[22px] border border-slate-100 shadow-[4px_3px_0px_0px_#0066FF,0_10px_22px_-2px_rgba(0,102,255,0.20)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[7px_4px_0px_0px_#0066FF,0_16px_28px_-2px_rgba(0,102,255,0.30)] flex items-center gap-3.5 sm:gap-5 premium-card-stagger card-stagger-1 group">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#EBF4FE] border border-[#D0E4FD] flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
               <Globe className="w-6 h-6 sm:w-7 sm:h-7 text-[#0055FF] stroke-[2.2]" />
             </div>
             <div className="w-[3px] self-stretch my-0.5 rounded-full bg-[#0066FF] shrink-0" />
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0 flex-1">
               <h3 className="text-base sm:text-lg font-black text-[#0B1528] font-['Outfit'] tracking-tight">
                 Nationwide Coverage
               </h3>
@@ -96,12 +96,12 @@ const PanIndiaSection = () => (
             </div>
           </div>
 
-          <div className="bg-white p-5 sm:p-5.5 rounded-[22px] border border-slate-100 shadow-[5px_3px_0px_0px_#F59E0B,0_10px_22px_-2px_rgba(245,158,11,0.20)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[7px_4px_0px_0px_#F59E0B,0_16px_28px_-2px_rgba(245,158,11,0.30)] flex items-center gap-4 sm:gap-5 premium-card-stagger card-stagger-2 group">
-            <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[#FEF3C7] border border-[#FDE68A] flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
+          <div className="bg-white p-4 sm:p-5 rounded-[22px] border border-slate-100 shadow-[4px_3px_0px_0px_#F59E0B,0_10px_22px_-2px_rgba(245,158,11,0.20)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[7px_4px_0px_0px_#F59E0B,0_16px_28px_-2px_rgba(245,158,11,0.30)] flex items-center gap-3.5 sm:gap-5 premium-card-stagger card-stagger-2 group">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#FEF3C7] border border-[#FDE68A] flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
               <ShieldCheck className="w-6 h-6 sm:w-7 sm:h-7 text-[#EA580C] stroke-[2.2]" />
             </div>
             <div className="w-[3px] self-stretch my-0.5 rounded-full bg-[#F59E0B] shrink-0" />
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0 flex-1">
               <h3 className="text-base sm:text-lg font-black text-[#0B1528] font-['Outfit'] tracking-tight">
                 Trusted Network
               </h3>
@@ -111,12 +111,12 @@ const PanIndiaSection = () => (
             </div>
           </div>
 
-          <div className="bg-white p-5 sm:p-5.5 rounded-[22px] border border-slate-100 shadow-[5px_3px_0px_0px_#FF202A,0_10px_22px_-2px_rgba(255,32,42,0.20)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[7px_4px_0px_0px_#FF202A,0_16px_28px_-2px_rgba(255,32,42,0.30)] flex items-center gap-4 sm:gap-5 premium-card-stagger card-stagger-3 group">
-            <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[#FFEBEB] border border-[#FECACA] flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
+          <div className="bg-white p-4 sm:p-5 rounded-[22px] border border-slate-100 shadow-[4px_3px_0px_0px_#FF202A,0_10px_22px_-2px_rgba(255,32,42,0.20)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[7px_4px_0px_0px_#FF202A,0_16px_28px_-2px_rgba(255,32,42,0.30)] flex items-center gap-3.5 sm:gap-5 premium-card-stagger card-stagger-3 group">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#FFEBEB] border border-[#FECACA] flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
               <Navigation className="w-6 h-6 sm:w-7 sm:h-7 text-[#FF202A] fill-[#FF202A] stroke-[1.8]" />
             </div>
             <div className="w-[3px] self-stretch my-0.5 rounded-full bg-[#FF202A] shrink-0" />
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0 flex-1">
               <h3 className="text-base sm:text-lg font-black text-[#0B1528] font-['Outfit'] tracking-tight">
                 Real-time Tracking
               </h3>

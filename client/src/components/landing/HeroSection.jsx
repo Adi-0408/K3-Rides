@@ -48,11 +48,11 @@ const HeroSection = () => {
   return (
     <section className="relative pt-0 pb-20 md:pb-28 overflow-hidden bg-transparent">
       <div
-        className="relative w-full mb-8 sm:mb-12 z-10 bg-black overflow-hidden"
-        style={{
-          height: isFullScreen ? '100vh' : 'calc(100vh - 5rem)',
-          maxHeight: isFullScreen ? '100vh' : 'calc(100vh - 5rem)',
-        }}
+        className={`relative w-full mb-8 sm:mb-12 z-10 bg-black overflow-hidden ${
+          isFullScreen
+            ? 'h-screen max-h-screen'
+            : 'aspect-[16/9] min-h-[210px] max-h-[58vh] sm:min-h-[300px] lg:aspect-auto lg:h-[calc(100dvh-5rem)] lg:max-h-[780px]'
+        }`}
       >
         <div
           ref={heroVideoContainerRef}
@@ -98,8 +98,8 @@ const HeroSection = () => {
         className="hero-split-container max-w-4xl mx-auto px-4 sm:px-6 text-center relative z-10 space-y-6"
       >
         <div className="hero-split-top space-y-6">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#CFE8FF] shadow-xs text-xs sm:text-sm font-semibold text-black animate-float-gentle">
-            <div className="w-5 h-5 rounded-full bg-[#CFE8FF] flex items-center justify-center text-[#D60000]">
+          <div className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-2xl sm:rounded-full bg-white border border-[#CFE8FF] shadow-xs text-xs sm:text-sm font-semibold text-black max-w-full animate-float-gentle text-left sm:text-center">
+            <div className="w-5 h-5 rounded-full bg-[#CFE8FF] flex items-center justify-center text-[#D60000] shrink-0">
               <Truck className="w-3.5 h-3.5" />
             </div>
             <span>India's direct network for shippers and truck owners.</span>
@@ -127,12 +127,12 @@ const HeroSection = () => {
           </div>
 
           <div className="space-y-1 sm:space-y-2">
-            <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-[68px] font-black text-black tracking-tight leading-[1.1] font-['Outfit']">
+            <h1 className="text-[2rem] min-[380px]:text-4xl sm:text-5xl md:text-6xl lg:text-[68px] font-black text-black tracking-tight leading-[1.1] font-['Outfit']">
               Book Trucks.
               <br />
               <span className="text-black">Find Loads.</span>
             </h1>
-            <p className="text-xl sm:text-2xl md:text-3xl font-bold text-black/90 font-['Outfit'] pt-1">
+            <p className="text-lg sm:text-2xl md:text-3xl font-bold text-black/90 font-['Outfit'] pt-1">
               Everything under one hood.
             </p>
           </div>
@@ -140,7 +140,7 @@ const HeroSection = () => {
 
         <div className="hero-split-bottom space-y-6">
           <div>
-            <p className="text-sm sm:text-base md:text-lg text-slate-800 max-w-2xl mx-auto font-medium inline-block bg-white/80 backdrop-blur-xs px-4 py-1 rounded-full border border-white/60 shadow-2xs">
+            <p className="text-sm sm:text-base md:text-lg text-slate-800 max-w-2xl mx-auto font-medium inline-block bg-white/80 backdrop-blur-xs px-4 py-1.5 rounded-2xl sm:rounded-full border border-white/60 shadow-2xs">
               Book a truck, or find a load for yours. No middlemen · no commission
             </p>
           </div>
@@ -167,15 +167,15 @@ const HeroSection = () => {
 
           <div className="pt-6 max-w-2xl mx-auto">
             <div className="bg-white/95 backdrop-blur p-2.5 sm:p-3 rounded-2xl border border-[#CFE8FF] shadow-xs flex flex-col sm:flex-row items-center gap-2.5 text-xs sm:text-sm card-hover-lift">
-              <div className="flex-1 flex items-center gap-2 px-3 py-2 w-full bg-[#EAF5FF]/60 rounded-xl border border-[#CFE8FF]/60">
+              <div className="flex-1 min-w-0 flex items-center gap-2 px-3 py-2 w-full bg-[#EAF5FF]/60 rounded-xl border border-[#CFE8FF]/60">
                 <MapPin className="w-4 h-4 text-[#D60000] shrink-0" />
-                <span className="text-slate-500 font-semibold">Pickup:</span>
-                <span className="font-bold text-black">Sangli / Pune</span>
+                <span className="text-slate-500 font-semibold shrink-0">Pickup:</span>
+                <span className="font-bold text-black truncate">Sangli / Pune</span>
               </div>
-              <div className="flex-1 flex items-center gap-2 px-3 py-2 w-full bg-[#EAF5FF]/60 rounded-xl border border-[#CFE8FF]/60">
+              <div className="flex-1 min-w-0 flex items-center gap-2 px-3 py-2 w-full bg-[#EAF5FF]/60 rounded-xl border border-[#CFE8FF]/60">
                 <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="text-slate-500 font-semibold">Drop:</span>
-                <span className="font-bold text-black">Mumbai / Pan India</span>
+                <span className="text-slate-500 font-semibold shrink-0">Drop:</span>
+                <span className="font-bold text-black truncate">Mumbai / Pan India</span>
               </div>
               <a
                 href="#download-app"

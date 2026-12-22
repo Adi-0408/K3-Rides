@@ -10,7 +10,7 @@ const DriverContactModal = ({ truck, onClose, onWhatsApp }) => {
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 border-2 border-[#CFE8FF] shadow-2xl relative animate-scale-in"
+        className="bg-white rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-5 border-2 border-[#CFE8FF] shadow-2xl relative animate-scale-in"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -31,33 +31,33 @@ const DriverContactModal = ({ truck, onClose, onWhatsApp }) => {
         </div>
 
         <div className="p-4 rounded-2xl bg-[#EAF5FF]/80 border border-[#CFE8FF] space-y-2 text-xs">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-slate-500 font-semibold">Driver Name:</span>
-            <span className="font-bold text-black">{truck.driverName}</span>
+            <span className="font-bold text-black text-right">{truck.driverName}</span>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-slate-500 font-semibold">Route:</span>
-            <span className="font-bold text-black">
+            <span className="font-bold text-black text-right">
               {truck.origin} → {truck.destination}
             </span>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-slate-500 font-semibold">Status:</span>
-            <span className="font-extrabold text-emerald-600">
+            <span className="font-extrabold text-emerald-600 text-right">
               {truck.statusBadgeText || truck.status}
             </span>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-slate-500 font-semibold">Verification:</span>
-            <span className="font-extrabold text-emerald-600">✓ 100% Aadhaar &amp; RC Verified</span>
+            <span className="font-extrabold text-emerald-600 text-right">✓ 100% Aadhaar &amp; RC Verified</span>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-slate-500 font-semibold">Est. Fare:</span>
             <span className="font-black text-[#D60000] text-sm">{truck.fareEstimate}</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 pt-1">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 pt-1">
           <a
             href={`tel:${truck.driverPhone}`}
             className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#D60000] hover:bg-[#B80000] active:bg-[#990000] text-white text-xs font-bold shadow-sm transition-all"

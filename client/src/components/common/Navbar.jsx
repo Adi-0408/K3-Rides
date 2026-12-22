@@ -127,7 +127,7 @@ const Navbar = () => {
               <img
                 src="/images/k3-rides-logo.png"
                 alt="K3 Rides"
-                className="h-11 sm:h-12 md:h-14 lg:h-16 w-auto rounded-xl object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                className="h-10 sm:h-12 md:h-14 lg:h-16 w-auto rounded-xl object-contain transition-transform duration-200 group-hover:scale-[1.02]"
               />
             </Link>
 
@@ -185,7 +185,7 @@ const Navbar = () => {
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-white border-b border-[#CFE8FF] px-4 pt-3 pb-6 space-y-3 animate-in slide-in-from-top-2 duration-150">
+          <div className="lg:hidden bg-white border-t border-[#CFE8FF]/60 border-b border-b-[#CFE8FF] shadow-lg px-4 pt-3 pb-6 space-y-3 max-h-[calc(100dvh-4rem)] overflow-y-auto animate-in slide-in-from-top-2 duration-150">
             {/* 5 Menu Options in exact order with Red Underline Hover Effect */}
             <div className="space-y-1">
               {navLinks.map((link) => (
@@ -236,7 +236,7 @@ const Navbar = () => {
           onClick={() => setDownloadModalOpen(false)}
         >
           <div
-            className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 space-y-5 border-2 border-[#CFE8FF] shadow-2xl relative animate-scale-in"
+            className="bg-white rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-7 space-y-5 border-2 border-[#CFE8FF] shadow-2xl relative animate-scale-in"
             onClick={(e) => e.stopPropagation()}
           >
             <button

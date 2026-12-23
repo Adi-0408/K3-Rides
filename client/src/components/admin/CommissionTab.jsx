@@ -252,7 +252,7 @@ const CommissionTab = ({
 
   const filteredDrivers = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return drivers.filter((d) => {
+    const list = drivers.filter((d) => {
       if (!q) return true;
       return [d.driverName, d.driverPhone, d.truckNo, d.city]
         .filter(Boolean)
@@ -260,7 +260,18 @@ const CommissionTab = ({
         .toLowerCase()
         .includes(q);
     });
-  }, [drivers, searchTerm]);
+    return [...list].sort((a, b) => {
+      const wa = getDriverWallet(a);
+      const wb = getDriverWallet(b);
+      if (wb.totalEarned !== wa.totalEarned) return wb.totalEarned - wa.totalEarned;
+      if (wb.k3PendingAmount !== wa.k3PendingAmount) return wb.k3PendingAmount - wa.k3PendingAmount;
+      if (wb.totalK3Paid !== wa.totalK3Paid) return wb.totalK3Paid - wa.totalK3Paid;
+      const aUnnamed = !a.driverName || a.driverName === 'Unnamed Driver' ? 1 : 0;
+      const bUnnamed = !b.driverName || b.driverName === 'Unnamed Driver' ? 1 : 0;
+      if (aUnnamed !== bUnnamed) return aUnnamed - bUnnamed;
+      return String(a.driverName || '').localeCompare(String(b.driverName || ''));
+    });
+  }, [drivers, searchTerm, walletSummaryByKey]);
 
   const handleSaveRules = async (e) => {
     e.preventDefault();
@@ -783,15 +794,16 @@ const CommissionTab = ({
                   {[
                     'DRIVER',
                     'TRUCK & PHONE',
-                    'COMMISSION RATE',
-                    'WALLET BALANCE',
-                    'EARNED / CUT',
+                    'RATE',
+                    'DRIVER EARNED',
+                    'K3 DUE',
+                    'K3 PAID',
                     'ACTION',
                   ].map(
                     (h) => (
                       <th
                         key={h}
-                        className="py-4 px-4 font-bold uppercase text-xs tracking-wider text-slate-500 whitespace-nowrap"
+                        className="py-3.5 px-4 font-bold uppercase text-[11px] tracking-wider text-slate-500 whitespace-nowrap"
                       >
                         {h}
                       </th>
@@ -804,17 +816,25 @@ const CommissionTab = ({
                   const hasCustom = d.commissionPercent != null;
                   const effectiveRate = hasCustom ? d.commissionPercent : stats.globalRate;
                   const w = getDriverWallet(d);
+                  const shortLocation = d.city ? String(d.city).trim() : '—';
                   return (
                     <tr key={d.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-4 px-4">
-                        <div className="font-bold text-slate-900">{d.driverName}</div>
-                        <div className="text-xs text-slate-500 mt-0.5">{d.city}</div>
+                        <div className="font-bold text-slate-900 whitespace-nowrap">
+                          {d.driverName}
+                        </div>
+                        <div
+                          className="text-xs text-slate-500 mt-0.5 truncate max-w-[200px]"
+                          title={shortLocation}
+                        >
+                          {shortLocation}
+                        </div>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-4 px-4 whitespace-nowrap">
                         <div className="font-mono font-bold text-slate-700">{d.truckNo}</div>
                         <div className="text-xs text-slate-500 mt-0.5">{d.driverPhone}</div>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-4 px-4 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border ${
                             hasCustom
@@ -822,36 +842,45 @@ const CommissionTab = ({
                               : 'bg-slate-100 text-slate-700 border-slate-200'
                           }`}
                         >
-                          {effectiveRate}% ({hasCustom ? 'Custom' : 'Global'})
+                          {effectiveRate}% {hasCustom ? 'Custom' : 'Global'}
                         </span>
                       </td>
                       <td className="py-4 px-4 whitespace-nowrap">
-                        <div className="font-extrabold text-emerald-700">
-                          ₹{formatInrPrice(w.balance)}
+                        <div
+                          className={`font-extrabold text-base ${
+                            w.totalEarned > 0 ? 'text-emerald-700' : 'text-slate-400'
+                          }`}
+                        >
+                          ₹{formatInrPrice(w.totalEarned)}
                         </div>
-                        {w.totalWithdrawn > 0 && (
+                        {w.totalCommissionCut > 0 && (
                           <div className="text-xs text-slate-500 mt-0.5">
-                            Withdrawn: ₹{formatInrPrice(w.totalWithdrawn)}
-                          </div>
-                        )}
-                        {w.unsplitOrdersCount > 0 && (
-                          <div className="text-[11px] font-semibold text-amber-700 mt-0.5">
-                            COD net: ₹{formatInrPrice(w.unsplitEarned)}
+                            Fee cut: ₹{formatInrPrice(w.totalCommissionCut)}
                           </div>
                         )}
                       </td>
                       <td className="py-4 px-4 whitespace-nowrap">
-                        <div className="text-xs font-bold text-slate-700">
-                          Earned: ₹{formatInrPrice(w.totalEarned)}
-                        </div>
-                        <div className="text-xs font-semibold text-[#1D4ED8] mt-0.5">
-                          Cut: ₹{formatInrPrice(w.totalCommissionCut)}
-                        </div>
-                        {(w.k3PendingAmount > 0 || w.totalK3Paid > 0) && (
+                        <span
+                          className={`font-extrabold text-base ${
+                            w.k3PendingAmount > 0 ? 'text-amber-700' : 'text-slate-400'
+                          }`}
+                        >
+                          ₹{formatInrPrice(w.k3PendingAmount)}
+                        </span>
+                        {w.k3PendingAmount > 0 && (
                           <div className="text-[11px] font-semibold text-amber-700 mt-0.5">
-                            Due: ₹{formatInrPrice(w.k3PendingAmount)} · Paid: ₹{formatInrPrice(w.totalK3Paid)}
+                            Payment due
                           </div>
                         )}
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <span
+                          className={`font-extrabold text-base ${
+                            w.totalK3Paid > 0 ? 'text-[#1D4ED8]' : 'text-slate-400'
+                          }`}
+                        >
+                          ₹{formatInrPrice(w.totalK3Paid)}
+                        </span>
                       </td>
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-2 whitespace-nowrap">
@@ -884,7 +913,7 @@ const CommissionTab = ({
 
                 {filteredDrivers.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-400 text-sm">
+                    <td colSpan={7} className="py-10 text-center text-slate-400 text-sm">
                       No drivers found.
                     </td>
                   </tr>

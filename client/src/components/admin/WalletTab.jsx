@@ -80,6 +80,14 @@ const WalletTab = ({
       (sum, d) => sum + Number(d.unsplitOrdersCount || 0),
       0
     );
+    const totalPendingDue =
+      Math.round(
+        mergedDriverWallets.reduce((sum, d) => sum + Number(d.k3PendingAmount || 0), 0) * 100
+      ) / 100;
+    const totalUnsplitCommission =
+      Math.round(
+        mergedDriverWallets.reduce((sum, d) => sum + Number(d.unsplitCommissionCut || 0), 0) * 100
+      ) / 100;
 
     return {
       ...adminSummary,
@@ -87,6 +95,8 @@ const WalletTab = ({
       totalUnsplitOrdersValue,
       totalUnsplitNet,
       totalUnsplitOrdersCount,
+      totalPendingDue,
+      totalUnsplitCommission,
     };
   }, [adminWallet, ledger, walletTransactions, mergedDriverWallets]);
 
@@ -415,17 +425,27 @@ const WalletTab = ({
             {
               label: 'ADMIN WALLET BALANCE',
               val: `₹${formatInrPrice(walletStats.adminBalance)}`,
-              sub: `Withdrawn: ₹${formatInrPrice(walletStats.adminPayoutsProcessed)}`,
+              sub:
+                walletStats.totalPendingDue > 0
+                  ? `Withdrawn: ₹${formatInrPrice(walletStats.adminPayoutsProcessed)} · Pending due: ₹${formatInrPrice(walletStats.totalPendingDue)}`
+                  : `Withdrawn: ₹${formatInrPrice(walletStats.adminPayoutsProcessed)}`,
               bg: '#1E3A8A',
               Icon: Wallet,
             },
             {
               label: 'COMMISSION EARNED',
               val: `₹${formatInrPrice(walletStats.totalCommissionEarned)}`,
-              sub:
+              sub: [
+                `${walletStats.totalOrdersSettled} orders settled`,
                 walletStats.totalFeePaymentsCount > 0
-                  ? `${walletStats.totalOrdersSettled} orders settled · ${walletStats.totalFeePaymentsCount} fee ${walletStats.totalFeePaymentsCount === 1 ? 'payment' : 'payments'}`
-                  : `${walletStats.totalOrdersSettled} orders settled`,
+                  ? `${walletStats.totalFeePaymentsCount} fee ${walletStats.totalFeePaymentsCount === 1 ? 'payment' : 'payments'}`
+                  : null,
+                walletStats.totalPendingDue > 0
+                  ? `₹${formatInrPrice(walletStats.totalPendingDue)} pending due`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · '),
               bg: '#385E58',
               Icon: IndianRupee,
             },

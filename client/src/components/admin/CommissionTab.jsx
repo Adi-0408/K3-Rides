@@ -149,12 +149,27 @@ const CommissionTab = ({
       0
     );
     const fundedDriversCount = driverWalletRows.filter((r) => r.balance > 0).length;
+    const totalPendingDue =
+      Math.round(
+        driverWalletRows.reduce((sum, r) => sum + Number(r.k3PendingAmount || 0), 0) * 100
+      ) / 100;
+    const totalUnsplitOrdersCount = driverWalletRows.reduce(
+      (sum, r) => sum + Number(r.unsplitOrdersCount || 0),
+      0
+    );
+    const totalUnsplitNet =
+      Math.round(
+        driverWalletRows.reduce((sum, r) => sum + Number(r.unsplitEarned || 0), 0) * 100
+      ) / 100;
 
     return {
       globalRate: Number(pricingConfig.commissionPercent ?? pricingConfig.commission ?? 10),
       totalCommissionEarned,
       totalDriverWalletBalance: Math.round(totalDriverWalletBalance * 100) / 100,
       fundedDriversCount,
+      totalPendingDue,
+      totalUnsplitOrdersCount,
+      totalUnsplitNet,
       creditedCount,
       pendingSplitCount,
       customRateCount,
@@ -468,14 +483,20 @@ const CommissionTab = ({
             {
               label: 'ADMIN COMMISSION EARNED',
               val: `₹${formatInrPrice(stats.totalCommissionEarned)}`,
-              sub: `${stats.creditedCount} orders credited`,
+              sub:
+                stats.totalPendingDue > 0
+                  ? `${stats.creditedCount} orders credited · ₹${formatInrPrice(stats.totalPendingDue)} pending due`
+                  : `${stats.creditedCount} orders credited`,
               bg: '#385E58',
               Icon: IndianRupee,
             },
             {
               label: 'TOTAL DRIVER WALLETS',
               val: `₹${formatInrPrice(stats.totalDriverWalletBalance)}`,
-              sub: `${stats.fundedDriversCount} drivers with balance`,
+              sub:
+                stats.totalUnsplitOrdersCount > 0
+                  ? `${stats.fundedDriversCount} drivers with balance · ${stats.totalUnsplitOrdersCount} COD (₹${formatInrPrice(stats.totalUnsplitNet)} net)`
+                  : `${stats.fundedDriversCount} drivers with balance`,
               bg: '#065F46',
               Icon: Wallet,
             },

@@ -495,17 +495,17 @@ const WalletTab = ({
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
                   {[
-                    'ENTRY ID & DATE',
+                    'TRIP & DATE',
                     'DRIVER',
-                    'ORDER / ROUTE',
-                    'ORDER FARE',
-                    'ADMIN COMMISSION',
-                    'DRIVER WALLET',
-                    'TYPE & STATUS',
+                    'ROUTE / NOTE',
+                    'TRIP FARE',
+                    'K3 FEE',
+                    'DRIVER EARNED',
+                    'STATUS',
                   ].map((h) => (
                     <th
                       key={h}
-                      className="py-4 px-4 font-bold uppercase text-xs tracking-wider text-slate-500 whitespace-nowrap"
+                      className="py-3.5 px-4 font-bold uppercase text-[11px] tracking-wider text-slate-500 whitespace-nowrap"
                     >
                       {h}
                     </th>
@@ -518,15 +518,23 @@ const WalletTab = ({
                   const netVal =
                     e.driverNetAmount != null
                       ? Number(e.driverNetAmount)
-                      : e.type === 'wallet_split' && hasFare
+                      : (e.type === 'wallet_split' || e.type === 'commission_due') && hasFare
                       ? Math.max(0, Number(e.tripFare) - Number(e.amount || 0))
                       : null;
+                  const rawId = e.bookingId || e.entryId || e.id || '';
+                  const shortId = rawId.length > 10 ? `#${rawId.slice(-6)}` : rawId || '—';
+                  const isFeeDue = e.type === 'commission_due';
+                  const isFeePaid = e.type === 'k3_payment' || e.type === 'fee_payment';
+                  const isSplit = e.type === 'wallet_split';
 
                   return (
                     <tr key={e.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-4 px-4 whitespace-nowrap">
-                        <span className="font-mono font-bold text-slate-700 text-xs sm:text-sm block truncate max-w-[165px]" title={e.entryId || e.id}>
-                          {e.entryId || e.id}
+                        <span
+                          className="font-mono font-bold text-slate-800 text-sm block"
+                          title={e.entryId || e.id}
+                        >
+                          {shortId}
                         </span>
                         <span className="text-xs text-slate-400 mt-0.5 block">
                           {formatEpochDate(e.createdAt)}
@@ -537,42 +545,66 @@ const WalletTab = ({
                         <div className="text-xs text-slate-500 mt-0.5">{e.driverPhone || '—'}</div>
                       </td>
                       <td className="py-4 px-4">
-                        <div className="font-mono text-xs text-slate-700 truncate max-w-[175px]" title={e.bookingId || e.paymentReference || ''}>
-                          {e.bookingId || e.paymentReference || '—'}
+                        <div
+                          className="font-bold text-slate-800 truncate max-w-[200px]"
+                          title={e.tripRoute || e.note || ''}
+                        >
+                          {e.tripRoute || (isFeePaid ? 'K3 Fee Payment' : e.note || '—')}
                         </div>
-                        <div className="text-xs text-slate-500 truncate max-w-[175px] mt-0.5" title={e.tripRoute || e.note || ''}>
-                          {e.tripRoute || e.note || '—'}
-                        </div>
-                      </td>
-                      <td className="py-4 px-4 font-bold text-slate-900 whitespace-nowrap">
-                        {hasFare ? `₹${formatInrPrice(e.tripFare)}` : '—'}
+                        {e.paymentReference && isFeePaid ? (
+                          <div
+                            className="text-xs text-slate-500 font-mono truncate max-w-[200px] mt-0.5"
+                            title={e.paymentReference}
+                          >
+                            Ref: {e.paymentReference}
+                          </div>
+                        ) : e.paymentMethod ? (
+                          <div className="text-xs text-slate-500 mt-0.5">{e.paymentMethod}</div>
+                        ) : null}
                       </td>
                       <td className="py-4 px-4 whitespace-nowrap">
-                        <span className="font-bold text-[#1D4ED8] block">
-                          {e.type === 'driver_payout' ? '—' : `₹${formatInrPrice(e.amount || 0)}`}
+                        <span className="font-extrabold text-slate-900 text-base">
+                          {hasFare ? `₹${formatInrPrice(e.tripFare)}` : '—'}
                         </span>
-                        {e.commissionPercent != null && (
-                          <span className="text-xs text-slate-400 mt-0.5 block">
-                            Rate: {e.commissionPercent}%
-                          </span>
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        {e.type === 'driver_payout' ? (
+                          <span className="text-slate-400">—</span>
+                        ) : (
+                          <>
+                            <span
+                              className={`font-extrabold text-base block ${
+                                isFeeDue ? 'text-amber-700' : 'text-[#1D4ED8]'
+                              }`}
+                            >
+                              ₹{formatInrPrice(e.amount || 0)}
+                            </span>
+                            {e.commissionPercent != null && Number(e.commissionPercent) > 0 && (
+                              <span className="text-xs text-slate-500 mt-0.5 block">
+                                {e.commissionPercent}% rate
+                              </span>
+                            )}
+                          </>
                         )}
                       </td>
                       <td className="py-4 px-4 whitespace-nowrap">
                         {netVal != null ? (
-                          <span
-                            className={`font-bold ${
-                              e.type === 'driver_payout' ? 'text-purple-700' : 'text-emerald-700'
-                            }`}
-                          >
-                            {e.type === 'driver_payout' ? '-' : '+'}₹{formatInrPrice(netVal)}
-                          </span>
+                          <>
+                            <span
+                              className={`font-extrabold text-base block ${
+                                e.type === 'driver_payout' ? 'text-purple-700' : 'text-emerald-700'
+                              }`}
+                            >
+                              {e.type === 'driver_payout' ? '-' : ''}₹{formatInrPrice(netVal)}
+                            </span>
+                            {isFeeDue && (
+                              <span className="text-xs text-slate-500 mt-0.5 block">
+                                Driver keeps
+                              </span>
+                            )}
+                          </>
                         ) : (
                           <span className="text-slate-400">—</span>
-                        )}
-                        {e.balanceAfter != null && (
-                          <span className="block text-xs text-slate-400 mt-0.5">
-                            Bal: ₹{formatInrPrice(e.balanceAfter)}
-                          </span>
                         )}
                       </td>
                       <td className="py-4 px-4 whitespace-nowrap">
@@ -581,8 +613,19 @@ const WalletTab = ({
                             e.type
                           )}`}
                         >
-                          {getLedgerTypeLabel(e.type)} · {e.status || 'recorded'}
+                          {isFeeDue
+                            ? 'Fee Due'
+                            : isFeePaid
+                            ? 'Fee Paid'
+                            : isSplit
+                            ? 'Settled'
+                            : getLedgerTypeLabel(e.type)}
                         </span>
+                        {isFeeDue && e.balanceAfter != null && Number(e.balanceAfter) > 0 && (
+                          <span className="block text-[11px] font-semibold text-amber-700 mt-1">
+                            Total due: ₹{formatInrPrice(e.balanceAfter)}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );

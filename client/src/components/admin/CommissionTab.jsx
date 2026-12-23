@@ -627,7 +627,7 @@ const CommissionTab = ({
         </div>
       </div>
 
-      {/* Table 1: Orders & Wallet Splits */}
+      {/* Table 1: Trips & Commission */}
       {subTab === 'orders' && (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden text-sm">
           <div className="overflow-x-auto">
@@ -635,16 +635,17 @@ const CommissionTab = ({
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
                   {[
-                    'ORDER ID',
-                    'CUSTOMER & ROUTE',
-                    'DRIVER & TRUCK',
+                    'TRIP & DATE',
+                    'ROUTE & CUSTOMER',
+                    'DRIVER',
                     'TRIP FARE',
-                    'COMMISSION BREAKDOWN',
-                    'PAYMENT & STATUS',
+                    'K3 FEE',
+                    'DRIVER EARNED',
+                    'FEE STATUS',
                   ].map((h) => (
                     <th
                       key={h}
-                      className="py-4 px-4 font-bold uppercase text-xs tracking-wider text-slate-500 whitespace-nowrap"
+                      className="py-3.5 px-4 font-bold uppercase text-[11px] tracking-wider text-slate-500 whitespace-nowrap"
                     >
                       {h}
                     </th>
@@ -652,63 +653,116 @@ const CommissionTab = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredBookings.map((b) => (
-                  <tr key={b.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-4 px-4">
-                      <span className="font-mono font-bold text-slate-700 text-xs sm:text-sm block">{b.id}</span>
-                      <span className="text-xs text-slate-400 mt-0.5 block">
-                        {formatEpochDate(b.timestamp ?? b.createdAt)}
-                      </span>
-                    </td>
-                    <td className="py-4 px-4">
-                      <div className="font-bold text-slate-900">{b.customerName || 'Customer'}</div>
-                      <div className="text-xs text-slate-500 truncate max-w-[220px] mt-0.5">
-                        {b.fromAddr} → {b.toAddr}
-                      </div>
-                    </td>
-                    <td className="py-4 px-4">
-                      <div className="font-bold text-slate-900">{b.driverName || 'Unassigned'}</div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        {b.truckNumber || '—'} · {b.driverPhone || '—'}
-                      </div>
-                      {b.driverId && (
-                        <div className="text-xs font-semibold text-amber-700 mt-0.5">
-                          K3 Due: ₹{formatInrPrice(getDriverWallet(b.driverRecord || { uid: b.driverId }).k3PendingAmount)}
+                {filteredBookings.map((b) => {
+                  const shortCity = (addr) => {
+                    if (!addr || addr === '—') return '—';
+                    return String(addr).split(',')[0].trim() || String(addr);
+                  };
+                  const fromCity = shortCity(b.fromAddr);
+                  const toCity = shortCity(b.toAddr);
+                  const rawMethod = String(b.paidPaymentMethod || b.paymentMethod || '').trim();
+                  const payLabel = /upi/i.test(rawMethod)
+                    ? 'UPI'
+                    : /cash|cod/i.test(rawMethod)
+                    ? 'Cash'
+                    : rawMethod || 'Direct';
+                  const shortId =
+                    b.id && b.id.length > 10 ? `#${b.id.slice(-6)}` : b.id;
+                  const drvPending = b.driverId
+                    ? Number(getDriverWallet(b.driverRecord || { uid: b.driverId }).k3PendingAmount || 0)
+                    : 0;
+                  const statusLower = String(b.status || '').toLowerCase();
+                  const isCancelled = statusLower === 'cancelled' || statusLower === 'rejected';
+                  const isCompleted = statusLower === 'completed';
+                  const isPaid = b.walletCredited === true || (b.commissionApplied === true && drvPending <= 0);
+
+                  return (
+                    <tr key={b.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <span
+                          className="font-mono font-bold text-slate-800 text-sm block"
+                          title={b.id}
+                        >
+                          {shortId}
+                        </span>
+                        <span className="text-xs text-slate-400 mt-0.5 block">
+                          {formatEpochDate(b.timestamp ?? b.createdAt)}
+                        </span>
+                      </td>
+                      <td className="py-4 px-4">
+                        <div
+                          className="font-bold text-slate-900 whitespace-nowrap"
+                          title={`${b.fromAddr} → ${b.toAddr}`}
+                        >
+                          {fromCity} <span className="text-slate-400 font-normal">→</span> {toCity}
                         </div>
-                      )}
-                    </td>
-                    <td className="py-4 px-4 font-extrabold text-slate-900 whitespace-nowrap">
-                      ₹{formatInrPrice(b.gross)}
-                    </td>
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <div className="text-[#1D4ED8] font-bold">
-                        K3 ({b.pct}%): ₹{formatInrPrice(b.comm)}
-                      </div>
-                      <div className="text-emerald-700 font-bold mt-0.5">
-                        Driver: ₹{formatInrPrice(b.net)}
-                      </div>
-                    </td>
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      {b.walletCredited ? (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Settled
-                        </span>
-                      ) : b.commissionApplied ? (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-[#1D4ED8] border border-blue-200">
-                          {b.paidPaymentMethod || b.paymentMethod || 'Direct'} · Fee Recorded
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                          {b.status || 'pending'} · {b.paymentStatus || 'unpaid'}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          Customer: {b.customerName || 'Customer'}
+                        </div>
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <div className="font-bold text-slate-900">{b.driverName || 'Unassigned'}</div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {b.truckNumber || '—'} · {b.driverPhone || '—'}
+                        </div>
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <div className="font-extrabold text-slate-900 text-base">
+                          ₹{formatInrPrice(b.gross)}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">Paid by {payLabel}</div>
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <div
+                          className={`font-extrabold text-base ${
+                            isPaid ? 'text-emerald-700' : 'text-[#1D4ED8]'
+                          }`}
+                        >
+                          ₹{formatInrPrice(b.comm)}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">{b.pct}% rate</div>
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <div className="font-extrabold text-emerald-700 text-base">
+                          ₹{formatInrPrice(b.net)}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">Driver keeps</div>
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        {isCancelled ? (
+                          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                            Cancelled
+                          </span>
+                        ) : isPaid ? (
+                          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Fee Paid
+                          </span>
+                        ) : b.commissionApplied ? (
+                          <div>
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                              Fee Pending
+                            </span>
+                            <div className="text-[11px] font-semibold text-amber-700 mt-1">
+                              Driver owes ₹{formatInrPrice(b.comm)}
+                            </div>
+                          </div>
+                        ) : isCompleted ? (
+                          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-[#1D4ED8] border border-blue-200">
+                            Completed
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                            In Progress
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
 
                 {filteredBookings.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-400 text-sm">
+                    <td colSpan={7} className="py-10 text-center text-slate-400 text-sm">
                       No trips match the current filter.
                     </td>
                   </tr>

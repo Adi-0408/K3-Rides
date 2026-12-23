@@ -4,13 +4,10 @@ import {
   Save,
   CheckCircle2,
   AlertCircle,
-  ArrowRight,
   Wallet,
   Truck,
   Search,
-  Plus,
   Edit3,
-  X,
   IndianRupee,
 } from 'lucide-react';
 import {
@@ -19,7 +16,6 @@ import {
   formatEpochDate,
   formatInrPrice,
   normalizePhone,
-  processOrderPaymentSplit,
   savePricingConfig,
   updateDriverCommissionRate,
 } from '../../services/adminFirestore';
@@ -55,14 +51,9 @@ const CommissionTab = ({
     });
   }, [pricingConfig]);
 
-  // Live Split Calculator state
+  // Live Commission Calculator state
   const [simAmount, setSimAmount] = useState('1000');
   const [simDriverId, setSimDriverId] = useState('');
-
-  // Split Modal state
-  const [splitModal, setSplitModal] = useState(null);
-  const [splitSubmitting, setSplitSubmitting] = useState(false);
-  const [splitError, setSplitError] = useState('');
 
   // Driver Custom Commission Modal state
   const [rateTarget, setRateTarget] = useState(null);
@@ -162,10 +153,16 @@ const CommissionTab = ({
         driverWalletRows.reduce((sum, r) => sum + Number(r.unsplitEarned || 0), 0) * 100
       ) / 100;
 
+    const totalDriverEarned =
+      Math.round(
+        driverWalletRows.reduce((sum, r) => sum + Number(r.totalEarned || 0), 0) * 100
+      ) / 100;
+
     return {
       globalRate: Number(pricingConfig.commissionPercent ?? pricingConfig.commission ?? 10),
       totalCommissionEarned,
       totalDriverWalletBalance: Math.round(totalDriverWalletBalance * 100) / 100,
+      totalDriverEarned,
       fundedDriversCount,
       totalPendingDue,
       totalUnsplitOrdersCount,
@@ -180,11 +177,13 @@ const CommissionTab = ({
     const q = searchTerm.trim().toLowerCase();
     return bookings
       .filter((b) => {
-        const isCredited = b.walletCredited === true;
-        if (orderFilter === 'Credited' && !isCredited) return false;
+        const isSettled = b.walletCredited === true;
+        const isCommissionDue =
+          !isSettled && (b.commissionApplied === true || String(b.status || '').toLowerCase() === 'completed');
+        if (orderFilter === 'Credited' && !isSettled) return false;
         if (
           orderFilter === 'Pending Split' &&
-          (isCredited || b.status === 'cancelled' || b.status === 'rejected')
+          (!isCommissionDue || b.status === 'cancelled' || b.status === 'rejected')
         ) {
           return false;
         }
@@ -279,118 +278,6 @@ const CommissionTab = ({
     }
   };
 
-  const openSplitForOrder = (order = null) => {
-    setSplitError('');
-    if (order) {
-      setSplitModal({
-        isExisting: true,
-        bookingId: order.id,
-        customerId: order.customerId || 'k3_customer',
-        customerName: order.customerName || 'Customer',
-        customerPhone: order.customerPhone || '',
-        driverId: order.driverId || drivers[0]?.uid || '',
-        driverName: order.driverName || '',
-        driverPhone: order.driverPhone || '',
-        truckNumber: order.truckNumber || '',
-        pickupAddress: order.fromAddr || 'Pickup',
-        dropAddress: order.toAddr || 'Drop',
-        grossAmount: String(order.gross || 1000),
-        paymentMethod: order.paymentMethod || 'UPI',
-        commissionOverride: order.commissionPercent != null ? String(order.commissionPercent) : '',
-      });
-    } else {
-      const selectedDrv = simDriver || drivers[0] || null;
-      setSplitModal({
-        isExisting: false,
-        bookingId: '',
-        customerId: 'k3_customer',
-        customerName: 'Customer',
-        customerPhone: '',
-        driverId: selectedDrv ? selectedDrv.uid || selectedDrv.id : '',
-        driverName: selectedDrv?.driverName || '',
-        driverPhone: selectedDrv?.driverPhone || '',
-        truckNumber: selectedDrv?.truckNo || '',
-        pickupAddress: 'Pune',
-        dropAddress: 'Mumbai',
-        grossAmount: simAmount || '1000',
-        paymentMethod: 'UPI',
-        commissionOverride: '',
-      });
-    }
-  };
-
-  const splitPreview = useMemo(() => {
-    if (!splitModal) return { gross: 0, pct: 0, comm: 0, net: 0 };
-    const gross = Math.max(0, parseFloat(splitModal.grossAmount) || 0);
-    const drv = driverMap[splitModal.driverId];
-    const overrideVal =
-      splitModal.commissionOverride !== '' && Number.isFinite(Number(splitModal.commissionOverride))
-        ? Number(splitModal.commissionOverride)
-        : null;
-    const rawPct =
-      overrideVal !== null
-        ? overrideVal
-        : Number(drv?.commissionPercent ?? pricingConfig.commissionPercent ?? 10);
-    const pct = Math.max(0, Math.min(100, Math.round(rawPct * 100) / 100));
-    const comm = Math.round(gross * (pct / 100) * 100) / 100;
-    const net = Math.round(Math.max(0, gross - comm) * 100) / 100;
-    return { gross, pct, comm, net };
-  }, [splitModal, driverMap, pricingConfig]);
-
-  const handleConfirmSplit = async (e) => {
-    e.preventDefault();
-    if (!splitModal) return;
-    setSplitError('');
-
-    const drv = driverMap[splitModal.driverId];
-    const amountNum = parseFloat(splitModal.grossAmount);
-    if (!splitModal.driverId) {
-      setSplitError('Please select the driver who accepted the order.');
-      return;
-    }
-    if (!Number.isFinite(amountNum) || amountNum <= 0) {
-      setSplitError('Order amount must be greater than 0.');
-      return;
-    }
-
-    setSplitSubmitting(true);
-    try {
-      const res = await processOrderPaymentSplit({
-        bookingId: splitModal.isExisting ? splitModal.bookingId : '',
-        customerId: splitModal.customerId,
-        customerName: splitModal.customerName,
-        customerPhone: splitModal.customerPhone,
-        driverId: splitModal.driverId,
-        driverName: splitModal.driverName || drv?.driverName || 'Driver',
-        driverPhone: splitModal.driverPhone || drv?.driverPhone || '',
-        truckNumber: splitModal.truckNumber || drv?.truckNo || '',
-        pickupAddress: splitModal.pickupAddress,
-        dropAddress: splitModal.dropAddress,
-        grossAmount: amountNum,
-        paymentMethod: splitModal.paymentMethod,
-        commissionPercentOverride:
-          splitModal.commissionOverride === '' ? null : Number(splitModal.commissionOverride),
-      });
-
-      if (onToast) {
-        onToast(
-          `Split ₹${formatInrPrice(res.fare)}: ₹${formatInrPrice(res.commissionAmount)} → Admin Wallet, ₹${formatInrPrice(res.driverNetAmount)} → Driver Wallet.`
-        );
-      }
-      setSplitModal(null);
-    } catch (err) {
-      if (err?.code === 'permission-denied') {
-        setSplitError(
-          'Permission denied by live Firestore rules. Deploy updated security rules or sign in as Admin.'
-        );
-      } else {
-        setSplitError(err?.message || 'Failed to split order payment.');
-      }
-    } finally {
-      setSplitSubmitting(false);
-    }
-  };
-
   const handleSaveDriverRate = async (e) => {
     e.preventDefault();
     if (!rateTarget) return;
@@ -444,7 +331,7 @@ const CommissionTab = ({
                 Commission Management
               </h2>
               <p className="text-sm text-slate-500 mt-1">
-                Configure commission percentages and split paid orders between Driver Wallets and the Admin Wallet.
+                Configure platform commission percentages applied on all trips (Cash &amp; UPI paid directly between customer and driver).
               </p>
             </div>
           </div>
@@ -460,52 +347,37 @@ const CommissionTab = ({
                 <span>Open Wallet &amp; Ledger</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => openSplitForOrder(null)}
-              className="px-4 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold shadow-sm flex items-center gap-2 cursor-pointer transition-all"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Split Paid Order</span>
-            </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {[
             {
               label: 'GLOBAL COMMISSION',
               val: `${stats.globalRate}%`,
-              sub: 'Default platform cut',
+              sub: 'Applied on Cash & UPI trips',
               bg: '#344F76',
               Icon: Percent,
             },
             {
-              label: 'ADMIN COMMISSION EARNED',
+              label: 'COMMISSION EARNED',
               val: `₹${formatInrPrice(stats.totalCommissionEarned)}`,
               sub:
                 stats.totalPendingDue > 0
-                  ? `${stats.creditedCount} orders credited · ₹${formatInrPrice(stats.totalPendingDue)} pending due`
-                  : `${stats.creditedCount} orders credited`,
+                  ? `₹${formatInrPrice(stats.totalPendingDue)} pending due`
+                  : 'All driver dues settled',
               bg: '#385E58',
               Icon: IndianRupee,
             },
             {
-              label: 'TOTAL DRIVER WALLETS',
-              val: `₹${formatInrPrice(stats.totalDriverWalletBalance)}`,
+              label: 'TOTAL DRIVER EARNINGS',
+              val: `₹${formatInrPrice(stats.totalDriverEarned)}`,
               sub:
                 stats.totalUnsplitOrdersCount > 0
-                  ? `${stats.fundedDriversCount} drivers with balance · ${stats.totalUnsplitOrdersCount} COD (₹${formatInrPrice(stats.totalUnsplitNet)} net)`
-                  : `${stats.fundedDriversCount} drivers with balance`,
+                  ? `${stats.totalUnsplitOrdersCount} direct ${stats.totalUnsplitOrdersCount === 1 ? 'trip' : 'trips'} (Cash / UPI)`
+                  : 'Net after platform commission',
               bg: '#065F46',
               Icon: Wallet,
-            },
-            {
-              label: 'AWAITING WALLET SPLIT',
-              val: stats.pendingSplitCount,
-              sub: 'Active orders ready to settle',
-              bg: '#51446F',
-              Icon: Truck,
             },
             {
               label: 'CUSTOM DRIVER RATES',
@@ -545,7 +417,7 @@ const CommissionTab = ({
                 <span>Commission Rules</span>
               </h3>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Default commission cut applied when customer pays for an accepted order.
+                Default commission cut applied on all completed trips (Cash &amp; UPI).
               </p>
             </div>
           </div>
@@ -603,10 +475,10 @@ const CommissionTab = ({
             <div className="border-b border-slate-100 pb-3">
               <h3 className="text-base sm:text-lg font-bold text-[#0c182c] font-['Outfit'] flex items-center gap-2">
                 <Wallet className="w-5 h-5 text-[#1D4ED8]" />
-                <span>Order Split Preview</span>
+                <span>Commission Calculator</span>
               </h3>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Preview how a paid customer order splits between the Driver Wallet and Admin Wallet.
+                Preview the K3 platform fee and driver net earnings for any trip (Cash or UPI).
               </p>
             </div>
 
@@ -661,40 +533,29 @@ const CommissionTab = ({
 
               <div className="p-3.5 rounded-xl bg-[#EFF6FF] border border-blue-200">
                 <span className="text-xs font-bold uppercase text-[#1D4ED8] block">
-                  Admin Wallet ({simBreakdown.pct}%)
+                  K3 Fee ({simBreakdown.pct}%)
                 </span>
                 <strong className="text-lg sm:text-xl font-black text-[#1D4ED8] block mt-1">
-                  +₹{formatInrPrice(simBreakdown.comm)}
+                  ₹{formatInrPrice(simBreakdown.comm)}
                 </strong>
-                <span className="text-xs text-blue-700">Commission cut</span>
+                <span className="text-xs text-blue-700">Platform commission</span>
               </div>
 
               <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
                 <span className="text-xs font-bold uppercase text-emerald-700 block">
-                  Driver Wallet
+                  Driver Keeps
                 </span>
                 <strong className="text-lg sm:text-xl font-black text-emerald-700 block mt-1">
-                  +₹{formatInrPrice(simBreakdown.net)}
+                  ₹{formatInrPrice(simBreakdown.net)}
                 </strong>
-                <span className="text-xs text-emerald-700">Net payout</span>
+                <span className="text-xs text-emerald-700">Direct Cash / UPI</span>
               </div>
             </div>
-          </div>
-
-          <div className="flex justify-end pt-1">
-            <button
-              type="button"
-              onClick={() => openSplitForOrder(null)}
-              className="px-4 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold flex items-center gap-2 cursor-pointer"
-            >
-              <span>Process This Split</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
           </div>
         </div>
       </div>
 
-      {/* Sub-tabs: Customer Orders & Splits | Driver Commission Rates */}
+      {/* Sub-tabs: Trips & Commission | Driver Commission Rates */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="inline-flex items-center rounded-full p-1 bg-white border border-slate-200 w-fit">
           <button
@@ -707,7 +568,7 @@ const CommissionTab = ({
             }`}
           >
             <Truck className="w-4 h-4" />
-            <span>Orders &amp; Splits</span>
+            <span>Trips &amp; Commission</span>
             <span className="px-2 py-0.5 rounded-full text-xs bg-white/20">
               {bookings.length}
             </span>
@@ -741,9 +602,9 @@ const CommissionTab = ({
               onChange={(e) => setOrderFilter(e.target.value)}
               className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-700 outline-none cursor-pointer"
             >
-              <option value="All">All Orders</option>
-              <option value="Pending Split">Awaiting Split</option>
-              <option value="Credited">Wallet Credited</option>
+              <option value="All">All Trips</option>
+              <option value="Pending Split">Commission Due</option>
+              <option value="Credited">Settled</option>
             </select>
           )}
 
@@ -777,10 +638,9 @@ const CommissionTab = ({
                     'ORDER ID',
                     'CUSTOMER & ROUTE',
                     'DRIVER & TRUCK',
-                    'ORDER FARE',
-                    'WALLET SPLIT',
-                    'STATUS',
-                    'ACTION',
+                    'TRIP FARE',
+                    'COMMISSION BREAKDOWN',
+                    'PAYMENT & STATUS',
                   ].map((h) => (
                     <th
                       key={h}
@@ -812,8 +672,8 @@ const CommissionTab = ({
                         {b.truckNumber || '—'} · {b.driverPhone || '—'}
                       </div>
                       {b.driverId && (
-                        <div className="text-xs font-bold text-emerald-700 mt-0.5">
-                          Wallet: ₹{formatInrPrice(getDriverWallet(b.driverRecord || { uid: b.driverId }).balance)}
+                        <div className="text-xs font-semibold text-amber-700 mt-0.5">
+                          K3 Due: ₹{formatInrPrice(getDriverWallet(b.driverRecord || { uid: b.driverId }).k3PendingAmount)}
                         </div>
                       )}
                     </td>
@@ -822,7 +682,7 @@ const CommissionTab = ({
                     </td>
                     <td className="py-4 px-4 whitespace-nowrap">
                       <div className="text-[#1D4ED8] font-bold">
-                        Admin ({b.pct}%): ₹{formatInrPrice(b.comm)}
+                        K3 ({b.pct}%): ₹{formatInrPrice(b.comm)}
                       </div>
                       <div className="text-emerald-700 font-bold mt-0.5">
                         Driver: ₹{formatInrPrice(b.net)}
@@ -831,7 +691,11 @@ const CommissionTab = ({
                     <td className="py-4 px-4 whitespace-nowrap">
                       {b.walletCredited ? (
                         <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Split Credited
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Settled
+                        </span>
+                      ) : b.commissionApplied ? (
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-[#1D4ED8] border border-blue-200">
+                          {b.paidPaymentMethod || b.paymentMethod || 'Direct'} · Fee Recorded
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
@@ -839,28 +703,13 @@ const CommissionTab = ({
                         </span>
                       )}
                     </td>
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      {b.walletCredited ? (
-                        <span className="text-xs font-semibold text-slate-400">Settled</span>
-                      ) : b.status === 'cancelled' || b.status === 'rejected' ? (
-                        <span className="text-xs font-semibold text-slate-400">—</span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => openSplitForOrder(b)}
-                          className="px-3.5 py-2 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold text-xs cursor-pointer"
-                        >
-                          Pay &amp; Split
-                        </button>
-                      )}
-                    </td>
                   </tr>
                 ))}
 
                 {filteredBookings.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-slate-400 text-sm">
-                      No orders match the current filter. Use &ldquo;Split Paid Order&rdquo; above to process a payment split.
+                    <td colSpan={6} className="py-10 text-center text-slate-400 text-sm">
+                      No trips match the current filter.
                     </td>
                   </tr>
                 )}
@@ -989,197 +838,6 @@ const CommissionTab = ({
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {/* Modal: Process Paid Order & Split to Wallets */}
-      {splitModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleConfirmSplit}
-            className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-4 text-sm animate-fadeIn"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-lg font-bold text-[#0c182c] font-['Outfit']">
-                  {splitModal.isExisting
-                    ? `Split Order Payment (${splitModal.bookingId})`
-                    : 'Process Paid Order & Split to Wallets'}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Deducts commission into Admin Wallet and credits remaining net earnings to Driver Wallet.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSplitModal(null)}
-                aria-label="Close modal"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {splitError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{splitError}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Driver *</label>
-                <select
-                  required
-                  disabled={splitModal.isExisting && Boolean(splitModal.driverId)}
-                  value={splitModal.driverId}
-                  onChange={(e) => {
-                    const drv = driverMap[e.target.value];
-                    setSplitModal({
-                      ...splitModal,
-                      driverId: e.target.value,
-                      driverName: drv?.driverName || '',
-                      driverPhone: drv?.driverPhone || '',
-                      truckNumber: drv?.truckNo || '',
-                    });
-                  }}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400 disabled:bg-slate-100"
-                >
-                  <option value="">Select Driver</option>
-                  {drivers.map((d) => (
-                    <option key={d.uid || d.id} value={d.uid || d.id}>
-                      {d.driverName} — {d.truckNo}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  Order Amount Paid (₹) *
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  min="1"
-                  required
-                  value={splitModal.grossAmount}
-                  onChange={(e) =>
-                    setSplitModal({ ...splitModal, grossAmount: e.target.value })
-                  }
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold outline-none focus:border-blue-400"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  Commission % (blank = auto)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  max="100"
-                  placeholder={`Auto (${splitPreview.pct}%)`}
-                  value={splitModal.commissionOverride}
-                  onChange={(e) =>
-                    setSplitModal({ ...splitModal, commissionOverride: e.target.value })
-                  }
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Payment Method</label>
-                <select
-                  value={splitModal.paymentMethod}
-                  onChange={(e) =>
-                    setSplitModal({ ...splitModal, paymentMethod: e.target.value })
-                  }
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400"
-                >
-                  <option value="UPI">UPI</option>
-                  <option value="Card">Card</option>
-                  <option value="Net Banking">Net Banking</option>
-                  <option value="Wallet">Wallet</option>
-                  <option value="Cash">Cash</option>
-                </select>
-              </div>
-
-              {!splitModal.isExisting && (
-                <>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Pickup City</label>
-                    <input
-                      type="text"
-                      value={splitModal.pickupAddress}
-                      onChange={(e) =>
-                        setSplitModal({ ...splitModal, pickupAddress: e.target.value })
-                      }
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Drop City</label>
-                    <input
-                      type="text"
-                      value={splitModal.dropAddress}
-                      onChange={(e) =>
-                        setSplitModal({ ...splitModal, dropAddress: e.target.value })
-                      }
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400"
-                    />
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Live Split Confirmation Box */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-              <div>
-                <span className="text-xs font-bold uppercase text-slate-500 block">
-                  Order Total
-                </span>
-                <strong className="text-base font-black text-slate-900 mt-0.5 block">
-                  ₹{formatInrPrice(splitPreview.gross)}
-                </strong>
-              </div>
-              <div>
-                <span className="text-xs font-bold uppercase text-[#1D4ED8] block">
-                  Admin Wallet ({splitPreview.pct}%)
-                </span>
-                <strong className="text-base font-black text-[#1D4ED8] mt-0.5 block">
-                  +₹{formatInrPrice(splitPreview.comm)}
-                </strong>
-              </div>
-              <div>
-                <span className="text-xs font-bold uppercase text-emerald-700 block">
-                  Driver Wallet
-                </span>
-                <strong className="text-base font-black text-emerald-700 mt-0.5 block">
-                  +₹{formatInrPrice(splitPreview.net)}
-                </strong>
-              </div>
-            </div>
-
-            <div className="flex gap-2.5 pt-2">
-              <button
-                type="submit"
-                disabled={splitSubmitting}
-                className="flex-1 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold cursor-pointer disabled:opacity-60"
-              >
-                {splitSubmitting ? 'Processing Split...' : 'Confirm Payment & Split'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSplitModal(null)}
-                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
         </div>
       )}
 

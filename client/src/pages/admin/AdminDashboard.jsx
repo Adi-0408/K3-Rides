@@ -839,7 +839,6 @@ const AdminDashboard = () => {
                 walletError={fsWalletError}
                 searchTerm={walletSearchTerm}
                 onSearchChange={setWalletSearchTerm}
-                onOpenCommission={() => navigateToTab('commission')}
                 onToast={showToast}
               />
             )}

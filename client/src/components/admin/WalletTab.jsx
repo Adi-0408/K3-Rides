@@ -9,16 +9,13 @@ import {
   AlertCircle,
   Truck,
   Receipt,
-  X,
 } from 'lucide-react';
 import {
   buildDriverWalletRows,
   computeAdminWalletSummary,
   formatEpochDate,
   formatInrPrice,
-  payoutDriverWallet,
   toMillis,
-  withdrawAdminWallet,
 } from '../../services/adminFirestore';
 
 const WalletTab = ({
@@ -31,7 +28,6 @@ const WalletTab = ({
   walletError = '',
   searchTerm = '',
   onSearchChange,
-  onOpenCommission,
   onToast,
 }) => {
   const [subTab, setSubTab] = useState('ledger'); // 'ledger' | 'drivers' | 'transactions'
@@ -40,22 +36,6 @@ const WalletTab = ({
   const [txDirectionFilter, setTxDirectionFilter] = useState('All');
   const [driverFilter, setDriverFilter] = useState('All');
   const [errorMsg, setErrorMsg] = useState('');
-
-  // Payout Driver Modal
-  const [payoutTarget, setPayoutTarget] = useState(null);
-  const [payoutAmount, setPayoutAmount] = useState('');
-  const [payoutMethod, setPayoutMethod] = useState('UPI');
-  const [payoutRef, setPayoutRef] = useState('');
-  const [payoutNote, setPayoutNote] = useState('');
-  const [payoutSubmitting, setPayoutSubmitting] = useState(false);
-
-  // Admin Wallet Withdrawal Modal
-  const [withdrawOpen, setWithdrawOpen] = useState(false);
-  const [withdrawAmount, setWithdrawAmount] = useState('');
-  const [withdrawMethod, setWithdrawMethod] = useState('Bank Transfer');
-  const [withdrawRef, setWithdrawRef] = useState('');
-  const [withdrawNote, setWithdrawNote] = useState('');
-  const [withdrawSubmitting, setWithdrawSubmitting] = useState(false);
 
   const { rows: mergedDriverWallets } = useMemo(
     () => buildDriverWalletRows({ drivers, driverWallets, ledger, bookings }),
@@ -88,10 +68,15 @@ const WalletTab = ({
       Math.round(
         mergedDriverWallets.reduce((sum, d) => sum + Number(d.unsplitCommissionCut || 0), 0) * 100
       ) / 100;
+    const totalDriverEarned =
+      Math.round(
+        mergedDriverWallets.reduce((sum, d) => sum + Number(d.totalEarned || 0), 0) * 100
+      ) / 100;
 
     return {
       ...adminSummary,
       totalDriverWalletBalance,
+      totalDriverEarned,
       totalUnsplitOrdersValue,
       totalUnsplitNet,
       totalUnsplitOrdersCount,
@@ -218,62 +203,6 @@ const WalletTab = ({
       });
   }, [mergedTransactions, txWalletFilter, txDirectionFilter, searchTerm]);
 
-  const handlePayoutSubmit = async (e) => {
-    e.preventDefault();
-    if (!payoutTarget) return;
-    setPayoutSubmitting(true);
-    setErrorMsg('');
-    try {
-      const res = await payoutDriverWallet({
-        driverId: payoutTarget.driverId,
-        amount: Number(payoutAmount),
-        paymentMethod: payoutMethod,
-        paymentReference: payoutRef,
-        note: payoutNote,
-      });
-      if (onToast) {
-        onToast(
-          `Paid ₹${formatInrPrice(payoutAmount)} to ${payoutTarget.driverName}. Remaining wallet balance: ₹${formatInrPrice(res.after)}`
-        );
-      }
-      setPayoutTarget(null);
-      setPayoutAmount('');
-      setPayoutRef('');
-      setPayoutNote('');
-    } catch (err) {
-      setErrorMsg(err?.message || 'Driver payout failed.');
-    } finally {
-      setPayoutSubmitting(false);
-    }
-  };
-
-  const handleWithdrawAdminSubmit = async (e) => {
-    e.preventDefault();
-    setWithdrawSubmitting(true);
-    setErrorMsg('');
-    try {
-      const res = await withdrawAdminWallet({
-        amount: Number(withdrawAmount),
-        paymentMethod: withdrawMethod,
-        paymentReference: withdrawRef,
-        note: withdrawNote,
-      });
-      if (onToast) {
-        onToast(
-          `Withdrew ₹${formatInrPrice(withdrawAmount)} from Admin Wallet. Balance: ₹${formatInrPrice(res.after)}`
-        );
-      }
-      setWithdrawOpen(false);
-      setWithdrawAmount('');
-      setWithdrawRef('');
-      setWithdrawNote('');
-    } catch (err) {
-      setErrorMsg(err?.message || 'Admin wallet withdrawal failed.');
-    } finally {
-      setWithdrawSubmitting(false);
-    }
-  };
-
   const handleExportLedgerCsv = () => {
     const headers = [
       'Entry ID',
@@ -381,22 +310,12 @@ const WalletTab = ({
                 Admin Wallet &amp; Commission Ledger
               </h2>
               <p className="text-sm text-slate-500 mt-1">
-                Monitor Admin Wallet commission credits, Driver Wallet balances, and the complete commission ledger.
+                All trip payments (Cash &amp; UPI) happen directly between customer and driver. Track platform commission dues, payments, and driver earnings here.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            {onOpenCommission && (
-              <button
-                type="button"
-                onClick={onOpenCommission}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#0c182c] text-sm font-bold flex items-center gap-2 cursor-pointer transition-all"
-              >
-                <IndianRupee className="w-4 h-4 text-[#1D4ED8]" />
-                <span>Split Paid Order</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={handleExportLedgerCsv}
@@ -405,30 +324,18 @@ const WalletTab = ({
               <Download className="w-4 h-4 text-slate-600" />
               <span>Export Ledger</span>
             </button>
-            <button
-              type="button"
-              disabled={walletStats.adminBalance <= 0}
-              onClick={() => {
-                setWithdrawAmount(String(walletStats.adminBalance || ''));
-                setWithdrawOpen(true);
-              }}
-              className="px-4 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-sm font-bold shadow-sm flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50"
-            >
-              <ArrowUpRight className="w-4 h-4" />
-              <span>Withdraw Admin Wallet</span>
-            </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           {[
             {
-              label: 'ADMIN WALLET BALANCE',
+              label: 'COMMISSION COLLECTED',
               val: `₹${formatInrPrice(walletStats.adminBalance)}`,
               sub:
                 walletStats.totalPendingDue > 0
-                  ? `Withdrawn: ₹${formatInrPrice(walletStats.adminPayoutsProcessed)} · Pending due: ₹${formatInrPrice(walletStats.totalPendingDue)}`
-                  : `Withdrawn: ₹${formatInrPrice(walletStats.adminPayoutsProcessed)}`,
+                  ? `Pending due from drivers: ₹${formatInrPrice(walletStats.totalPendingDue)}`
+                  : 'All driver dues settled',
               bg: '#1E3A8A',
               Icon: Wallet,
             },
@@ -436,26 +343,28 @@ const WalletTab = ({
               label: 'COMMISSION EARNED',
               val: `₹${formatInrPrice(walletStats.totalCommissionEarned)}`,
               sub: [
-                `${walletStats.totalOrdersSettled} orders settled`,
                 walletStats.totalFeePaymentsCount > 0
                   ? `${walletStats.totalFeePaymentsCount} fee ${walletStats.totalFeePaymentsCount === 1 ? 'payment' : 'payments'}`
                   : null,
                 walletStats.totalPendingDue > 0
                   ? `₹${formatInrPrice(walletStats.totalPendingDue)} pending due`
                   : null,
+                walletStats.totalOrdersSettled > 0
+                  ? `${walletStats.totalOrdersSettled} settled`
+                  : null,
               ]
                 .filter(Boolean)
-                .join(' · '),
+                .join(' · ') || 'No commission recorded yet',
               bg: '#385E58',
               Icon: IndianRupee,
             },
             {
-              label: 'DRIVER WALLETS HELD',
-              val: `₹${formatInrPrice(walletStats.totalDriverWalletBalance)}`,
+              label: 'DRIVER TRIP EARNINGS',
+              val: `₹${formatInrPrice(walletStats.totalDriverEarned)}`,
               sub:
                 walletStats.totalUnsplitOrdersCount > 0
-                  ? `${walletStats.totalUnsplitOrdersCount} unsplit COD ${walletStats.totalUnsplitOrdersCount === 1 ? 'order' : 'orders'} (₹${formatInrPrice(walletStats.totalUnsplitNet)} net)`
-                  : 'Net driver wallet balances',
+                  ? `${walletStats.totalUnsplitOrdersCount} direct ${walletStats.totalUnsplitOrdersCount === 1 ? 'trip' : 'trips'} (Cash / UPI)`
+                  : 'Net earnings after platform commission',
               bg: '#51446F',
               Icon: Truck,
             },
@@ -695,20 +604,14 @@ const WalletTab = ({
       {/* Sub-tab 2: Driver Wallets */}
       {subTab === 'drivers' && (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden text-sm">
-          {walletStats.totalUnsplitOrdersCount > 0 && (
-            <div className="px-4 py-3 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs sm:text-sm font-medium flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <span>
-                Showing both <strong>withdrawable wallet balances</strong> (from{' '}
-                <code className="font-mono text-xs">driver_wallets</code>) and{' '}
-                <strong>{walletStats.totalUnsplitOrdersCount} unsplit Cash-on-Delivery completed orders</strong>{' '}
-                (gross ₹{formatInrPrice(walletStats.totalUnsplitOrdersValue)} · net ₹
-                {formatInrPrice(walletStats.totalUnsplitNet)}) recorded under{' '}
-                <code className="font-mono text-xs">commission_due</code>. K3 dues and fee payments
-                are shown separately.
-              </span>
-            </div>
-          )}
+          <div className="px-4 py-3 bg-blue-50 border-b border-blue-200 text-blue-900 text-xs sm:text-sm font-medium flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 text-[#1D4ED8] shrink-0 mt-0.5" />
+            <span>
+              All trip payments (<strong>Cash &amp; UPI</strong>) are collected directly between
+              customer and driver. K3 charges platform commission on every completed trip and tracks
+              each driver&apos;s dues and fee payments below.
+            </span>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 border-b border-slate-200">
@@ -716,13 +619,11 @@ const WalletTab = ({
                   {[
                     'DRIVER & TRUCK',
                     'COMMISSION',
-                    'GROSS ORDERS',
+                    'GROSS TRIPS',
                     'COMMISSION CUT',
                     'NET EARNED',
-                    'WITHDRAWN',
-                    'K3 DUES / PAID',
-                    'WALLET BALANCE',
-                    'ACTION',
+                    'K3 DUE',
+                    'K3 PAID',
                   ].map((h) => (
                     <th
                       key={h}
@@ -752,8 +653,8 @@ const WalletTab = ({
                         ₹{formatInrPrice(d.totalGrossVolume)}
                       </div>
                       {d.unsplitOrdersCount > 0 && (
-                        <div className="text-[11px] font-semibold text-amber-700 mt-0.5">
-                          {d.unsplitOrdersCount} COD unsplit (₹{formatInrPrice(d.unsplitGrossVolume)})
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {d.unsplitOrdersCount} direct {d.unsplitOrdersCount === 1 ? 'trip' : 'trips'}
                         </div>
                       )}
                     </td>
@@ -764,69 +665,27 @@ const WalletTab = ({
                       <div className="font-bold text-emerald-700">
                         ₹{formatInrPrice(d.totalEarned)}
                       </div>
-                      {d.unsplitEarned > 0 && (
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          Split: ₹{formatInrPrice(d.splitEarned)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-4 px-4 font-semibold text-slate-600 whitespace-nowrap">
-                      ₹{formatInrPrice(d.totalWithdrawn)}
                     </td>
                     <td className="py-4 px-4 whitespace-nowrap">
-                      <div
-                        className={`text-xs font-bold ${
+                      <span
+                        className={`font-bold ${
                           d.k3PendingAmount > 0 ? 'text-amber-700' : 'text-slate-600'
                         }`}
                       >
-                        Due: ₹{formatInrPrice(d.k3PendingAmount)}
-                      </div>
-                      <div className="text-xs font-semibold text-[#1D4ED8] mt-0.5">
-                        Paid: ₹{formatInrPrice(d.totalK3Paid)}
-                      </div>
+                        ₹{formatInrPrice(d.k3PendingAmount)}
+                      </span>
                     </td>
                     <td className="py-4 px-4 whitespace-nowrap">
-                      <div className="font-black text-base text-emerald-700">
-                        ₹{formatInrPrice(d.balance)}
-                      </div>
-                      {d.unsplitOrdersCount > 0 && (
-                        <div className="text-[11px] font-semibold text-amber-700 mt-0.5">
-                          COD net: ₹{formatInrPrice(d.unsplitEarned)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      {d.balance > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPayoutTarget(d);
-                            setPayoutAmount(String(d.balance));
-                          }}
-                          className="px-3.5 py-2 rounded-lg bg-[#0c182c] hover:bg-slate-800 text-white font-bold text-xs sm:text-sm cursor-pointer"
-                        >
-                          Pay Out
-                        </button>
-                      ) : d.unsplitOrdersCount > 0 ? (
-                        <span className="inline-block px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
-                          COD / Unsplit
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled
-                          className="px-3.5 py-2 rounded-lg bg-[#0c182c] text-white font-bold text-xs sm:text-sm opacity-40 cursor-not-allowed"
-                        >
-                          Pay Out
-                        </button>
-                      )}
+                      <span className="font-bold text-[#1D4ED8]">
+                        ₹{formatInrPrice(d.totalK3Paid)}
+                      </span>
                     </td>
                   </tr>
                 ))}
 
                 {filteredDriverWallets.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-slate-400 text-sm">
+                    <td colSpan={7} className="py-10 text-center text-slate-400 text-sm">
                       No driver wallets found.
                     </td>
                   </tr>
@@ -932,180 +791,6 @@ const WalletTab = ({
         </div>
       )}
 
-      {/* Modal: Driver Wallet Payout */}
-      {payoutTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handlePayoutSubmit}
-            className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-3.5 text-sm animate-fadeIn"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-              <h3 className="text-lg font-bold text-[#0c182c] font-['Outfit']">
-                Pay Out Driver Wallet
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPayoutTarget(null)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-slate-600">
-              Driver: <strong className="text-slate-900">{payoutTarget.driverName}</strong> ·
-              Balance: <strong className="text-emerald-700">₹{formatInrPrice(payoutTarget.balance)}</strong>
-            </p>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Payout Amount (₹) *</label>
-              <input
-                type="number"
-                step="any"
-                min="0.01"
-                max={payoutTarget.balance}
-                required
-                value={payoutAmount}
-                onChange={(e) => setPayoutAmount(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold outline-none focus:border-blue-400"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Payment Method</label>
-              <select
-                value={payoutMethod}
-                onChange={(e) => setPayoutMethod(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400"
-              >
-                <option value="UPI">UPI</option>
-                <option value="Bank Transfer">Bank Transfer</option>
-                <option value="Cash">Cash</option>
-              </select>
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">UTR / Reference</label>
-              <input
-                type="text"
-                value={payoutRef}
-                onChange={(e) => setPayoutRef(e.target.value)}
-                placeholder="UTR / Reference..."
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Note</label>
-              <input
-                type="text"
-                value={payoutNote}
-                onChange={(e) => setPayoutNote(e.target.value)}
-                placeholder="Optional payout note"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400"
-              />
-            </div>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="submit"
-                disabled={payoutSubmitting}
-                className="flex-1 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold cursor-pointer disabled:opacity-60"
-              >
-                {payoutSubmitting ? 'Paying Out...' : 'Confirm Payout'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPayoutTarget(null)}
-                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Modal: Admin Wallet Withdrawal */}
-      {withdrawOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleWithdrawAdminSubmit}
-            className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-3.5 text-sm animate-fadeIn"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-              <h3 className="text-lg font-bold text-[#0c182c] font-['Outfit']">
-                Withdraw Admin Wallet
-              </h3>
-              <button
-                type="button"
-                onClick={() => setWithdrawOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-slate-600">
-              Available Balance:{' '}
-              <strong className="text-[#1D4ED8]">₹{formatInrPrice(walletStats.adminBalance)}</strong>
-            </p>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Amount (₹) *</label>
-              <input
-                type="number"
-                step="any"
-                min="0.01"
-                max={walletStats.adminBalance}
-                required
-                value={withdrawAmount}
-                onChange={(e) => setWithdrawAmount(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold outline-none focus:border-blue-400"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Transfer Method</label>
-              <select
-                value={withdrawMethod}
-                onChange={(e) => setWithdrawMethod(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400"
-              >
-                <option value="Bank Transfer">Bank Transfer</option>
-                <option value="UPI">UPI</option>
-              </select>
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">UTR / Reference</label>
-              <input
-                type="text"
-                value={withdrawRef}
-                onChange={(e) => setWithdrawRef(e.target.value)}
-                placeholder="UTR / Reference..."
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">Note</label>
-              <input
-                type="text"
-                value={withdrawNote}
-                onChange={(e) => setWithdrawNote(e.target.value)}
-                placeholder="Optional note"
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl outline-none focus:border-blue-400"
-              />
-            </div>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="submit"
-                disabled={withdrawSubmitting}
-                className="flex-1 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold cursor-pointer disabled:opacity-60"
-              >
-                {withdrawSubmitting ? 'Withdrawing...' : 'Confirm Withdrawal'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setWithdrawOpen(false)}
-                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 };

@@ -12,11 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import {
-  buildDriverWalletIndex,
+  buildDriverWalletRows,
+  computeAdminWalletSummary,
   formatEpochDate,
   formatInrPrice,
   payoutDriverWallet,
-  resolveDriverWallet,
   toMillis,
   withdrawAdminWallet,
 } from '../../services/adminFirestore';
@@ -26,6 +26,7 @@ const WalletTab = ({
   driverWallets = [],
   drivers = [],
   ledger = [],
+  bookings = [],
   walletTransactions = [],
   walletError = '',
   searchTerm = '',
@@ -56,115 +57,36 @@ const WalletTab = ({
   const [withdrawNote, setWithdrawNote] = useState('');
   const [withdrawSubmitting, setWithdrawSubmitting] = useState(false);
 
-  const walletIndex = useMemo(() => buildDriverWalletIndex(driverWallets), [driverWallets]);
-
-  const mergedDriverWallets = useMemo(() => {
-    const matchedWallets = new Set();
-    const list = drivers.map((d) => {
-      const uid = d.uid || d.id;
-      const resolved = resolveDriverWallet(d, walletIndex);
-      const w = resolved.walletDoc || {};
-      if (resolved.walletDoc) matchedWallets.add(resolved.walletDoc);
-      return {
-        driverId: uid,
-        driverName: w.driverName || d.driverName || 'Driver',
-        driverPhone: w.driverPhone || d.driverPhone || '—',
-        truckNumber: w.truckNumber || d.truckNo || '—',
-        commissionPercent: d.commissionPercent,
-        balance: resolved.balance,
-        totalEarned: resolved.totalEarned,
-        totalGrossVolume: resolved.totalGrossVolume,
-        totalCommissionCut: resolved.totalCommissionCut,
-        totalWithdrawn: resolved.totalWithdrawn,
-        updatedAt: resolved.updatedAt,
-      };
-    });
-
-    driverWallets.forEach((w) => {
-      if (!matchedWallets.has(w)) {
-        const uid = w.driverId || w.id;
-        list.push({
-          driverId: uid,
-          driverName: w.driverName || 'Driver',
-          driverPhone: w.driverPhone || '—',
-          truckNumber: w.truckNumber || '—',
-          commissionPercent: null,
-          balance: Number(w.balance ?? w.walletBalance ?? 0),
-          totalEarned: Number(w.totalEarned ?? w.totalEarnings ?? 0),
-          totalGrossVolume: Number(w.totalGrossVolume ?? 0),
-          totalCommissionCut: Number(w.totalCommissionCut ?? 0),
-          totalWithdrawn: Number(w.totalWithdrawn ?? 0),
-          updatedAt: w.updatedAt || null,
-        });
-      }
-    });
-
-    return list.sort((a, b) => b.balance - a.balance);
-  }, [drivers, driverWallets, walletIndex]);
+  const { rows: mergedDriverWallets } = useMemo(
+    () => buildDriverWalletRows({ drivers, driverWallets, ledger, bookings }),
+    [drivers, driverWallets, ledger, bookings]
+  );
 
   const walletStats = useMemo(() => {
-    const roundMoney = (v) => Math.round(Number(v || 0) * 100) / 100;
-
-    const splitEntries = ledger.filter(
-      (e) => e.type === 'wallet_split' && e.status !== 'void'
-    );
-    const splitLedgerCommission = roundMoney(
-      splitEntries.reduce((sum, e) => sum + Number(e.amount || 0), 0)
-    );
-
-    const paidFeeEntries = ledger.filter(
-      (e) =>
-        (e.type === 'k3_payment' || e.type === 'fee_payment') &&
-        !['void', 'failed', 'rejected', 'pending'].includes(
-          String(e.status || '').toLowerCase()
-        )
-    );
-    const creditedFeeRefs = new Set(
-      walletTransactions
-        .filter((tx) => tx.walletType === 'admin' && tx.direction === 'credit')
-        .flatMap((tx) =>
-          [tx.paymentReference, tx.bookingId, tx.txId, tx.id].filter(Boolean)
-        )
-    );
-    const uncreditedFeeTotal = roundMoney(
-      paidFeeEntries
-        .filter(
-          (e) =>
-            e.adminWalletCredited !== true &&
-            !creditedFeeRefs.has(e.entryId) &&
-            !creditedFeeRefs.has(e.id) &&
-            (!e.paymentReference || !creditedFeeRefs.has(e.paymentReference))
-        )
-        .reduce((sum, e) => sum + Number(e.amount || 0), 0)
-    );
-
-    const adminPayoutsProcessed = roundMoney(adminWallet?.totalPayoutsProcessed ?? 0);
-    const baseBalance = roundMoney(
-      adminWallet
-        ? adminWallet.balance ?? 0
-        : splitLedgerCommission - adminPayoutsProcessed
-    );
-    const baseEarned = roundMoney(
-      adminWallet ? adminWallet.totalCommissionEarned ?? 0 : splitLedgerCommission
-    );
-
-    const adminBalance = roundMoney(Math.max(0, baseBalance + uncreditedFeeTotal));
-    const totalCommissionEarned = roundMoney(baseEarned + uncreditedFeeTotal);
-    const totalOrdersSettled = Number(
-      adminWallet ? adminWallet.totalOrdersSettled ?? 0 : splitEntries.length
-    );
-
-    const totalDriverWalletBalance = roundMoney(
-      mergedDriverWallets.reduce((sum, d) => sum + Number(d.balance || 0), 0)
+    const adminSummary = computeAdminWalletSummary(adminWallet, ledger, walletTransactions);
+    const totalDriverWalletBalance =
+      Math.round(
+        mergedDriverWallets.reduce((sum, d) => sum + Number(d.balance || 0), 0) * 100
+      ) / 100;
+    const totalUnsplitOrdersValue =
+      Math.round(
+        mergedDriverWallets.reduce((sum, d) => sum + Number(d.unsplitGrossVolume || 0), 0) * 100
+      ) / 100;
+    const totalUnsplitNet =
+      Math.round(
+        mergedDriverWallets.reduce((sum, d) => sum + Number(d.unsplitEarned || 0), 0) * 100
+      ) / 100;
+    const totalUnsplitOrdersCount = mergedDriverWallets.reduce(
+      (sum, d) => sum + Number(d.unsplitOrdersCount || 0),
+      0
     );
 
     return {
-      adminBalance,
-      totalCommissionEarned,
-      totalOrdersSettled,
-      totalFeePaymentsCount: paidFeeEntries.length,
-      adminPayoutsProcessed,
+      ...adminSummary,
       totalDriverWalletBalance,
+      totalUnsplitOrdersValue,
+      totalUnsplitNet,
+      totalUnsplitOrdersCount,
     };
   }, [adminWallet, ledger, walletTransactions, mergedDriverWallets]);
 
@@ -198,7 +120,8 @@ const WalletTab = ({
     const q = searchTerm.trim().toLowerCase();
     return mergedDriverWallets.filter((d) => {
       if (driverFilter === 'Has Balance' && d.balance <= 0) return false;
-      if (driverFilter === 'Zero Balance' && d.balance > 0) return false;
+      if (driverFilter === 'Has Activity' && !d.hasActivity) return false;
+      if (driverFilter === 'Zero Balance' && d.hasActivity) return false;
       if (!q) return true;
       return [d.driverName, d.driverPhone, d.truckNumber, d.driverId]
         .filter(Boolean)
@@ -509,7 +432,10 @@ const WalletTab = ({
             {
               label: 'DRIVER WALLETS HELD',
               val: `₹${formatInrPrice(walletStats.totalDriverWalletBalance)}`,
-              sub: 'Net driver wallet balances',
+              sub:
+                walletStats.totalUnsplitOrdersCount > 0
+                  ? `${walletStats.totalUnsplitOrdersCount} unsplit COD ${walletStats.totalUnsplitOrdersCount === 1 ? 'order' : 'orders'} (₹${formatInrPrice(walletStats.totalUnsplitNet)} net)`
+                  : 'Net driver wallet balances',
               bg: '#51446F',
               Icon: Truck,
             },
@@ -588,8 +514,9 @@ const WalletTab = ({
               className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-700 outline-none cursor-pointer"
             >
               <option value="All">All Drivers</option>
-              <option value="Has Balance">With Balance</option>
-              <option value="Zero Balance">Zero Balance</option>
+              <option value="Has Activity">With Earnings / Dues</option>
+              <option value="Has Balance">With Wallet Balance</option>
+              <option value="Zero Balance">No Activity (₹0)</option>
             </select>
           )}
 
@@ -748,6 +675,20 @@ const WalletTab = ({
       {/* Sub-tab 2: Driver Wallets */}
       {subTab === 'drivers' && (
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden text-sm">
+          {walletStats.totalUnsplitOrdersCount > 0 && (
+            <div className="px-4 py-3 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs sm:text-sm font-medium flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                Showing both <strong>withdrawable wallet balances</strong> (from{' '}
+                <code className="font-mono text-xs">driver_wallets</code>) and{' '}
+                <strong>{walletStats.totalUnsplitOrdersCount} unsplit Cash-on-Delivery completed orders</strong>{' '}
+                (gross ₹{formatInrPrice(walletStats.totalUnsplitOrdersValue)} · net ₹
+                {formatInrPrice(walletStats.totalUnsplitNet)}) recorded under{' '}
+                <code className="font-mono text-xs">commission_due</code>. K3 dues and fee payments
+                are shown separately.
+              </span>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 border-b border-slate-200">
@@ -759,6 +700,7 @@ const WalletTab = ({
                     'COMMISSION CUT',
                     'NET EARNED',
                     'WITHDRAWN',
+                    'K3 DUES / PAID',
                     'WALLET BALANCE',
                     'ACTION',
                   ].map((h) => (
@@ -785,40 +727,86 @@ const WalletTab = ({
                         {d.commissionPercent != null ? `${d.commissionPercent}% Custom` : 'Global'}
                       </span>
                     </td>
-                    <td className="py-4 px-4 font-semibold text-slate-700 whitespace-nowrap">
-                      ₹{formatInrPrice(d.totalGrossVolume)}
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <div className="font-semibold text-slate-700">
+                        ₹{formatInrPrice(d.totalGrossVolume)}
+                      </div>
+                      {d.unsplitOrdersCount > 0 && (
+                        <div className="text-[11px] font-semibold text-amber-700 mt-0.5">
+                          {d.unsplitOrdersCount} COD unsplit (₹{formatInrPrice(d.unsplitGrossVolume)})
+                        </div>
+                      )}
                     </td>
                     <td className="py-4 px-4 font-semibold text-[#1D4ED8] whitespace-nowrap">
                       ₹{formatInrPrice(d.totalCommissionCut)}
                     </td>
-                    <td className="py-4 px-4 font-bold text-emerald-700 whitespace-nowrap">
-                      ₹{formatInrPrice(d.totalEarned)}
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <div className="font-bold text-emerald-700">
+                        ₹{formatInrPrice(d.totalEarned)}
+                      </div>
+                      {d.unsplitEarned > 0 && (
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Split: ₹{formatInrPrice(d.splitEarned)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-4 px-4 font-semibold text-slate-600 whitespace-nowrap">
                       ₹{formatInrPrice(d.totalWithdrawn)}
                     </td>
-                    <td className="py-4 px-4 font-black text-base text-emerald-700 whitespace-nowrap">
-                      ₹{formatInrPrice(d.balance)}
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <div
+                        className={`text-xs font-bold ${
+                          d.k3PendingAmount > 0 ? 'text-amber-700' : 'text-slate-600'
+                        }`}
+                      >
+                        Due: ₹{formatInrPrice(d.k3PendingAmount)}
+                      </div>
+                      <div className="text-xs font-semibold text-[#1D4ED8] mt-0.5">
+                        Paid: ₹{formatInrPrice(d.totalK3Paid)}
+                      </div>
                     </td>
                     <td className="py-4 px-4 whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={d.balance <= 0}
-                        onClick={() => {
-                          setPayoutTarget(d);
-                          setPayoutAmount(String(d.balance));
-                        }}
-                        className="px-3.5 py-2 rounded-lg bg-[#0c182c] hover:bg-slate-800 text-white font-bold text-xs sm:text-sm cursor-pointer disabled:opacity-40"
-                      >
-                        Pay Out
-                      </button>
+                      <div className="font-black text-base text-emerald-700">
+                        ₹{formatInrPrice(d.balance)}
+                      </div>
+                      {d.unsplitOrdersCount > 0 && (
+                        <div className="text-[11px] font-semibold text-amber-700 mt-0.5">
+                          COD net: ₹{formatInrPrice(d.unsplitEarned)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      {d.balance > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPayoutTarget(d);
+                            setPayoutAmount(String(d.balance));
+                          }}
+                          className="px-3.5 py-2 rounded-lg bg-[#0c182c] hover:bg-slate-800 text-white font-bold text-xs sm:text-sm cursor-pointer"
+                        >
+                          Pay Out
+                        </button>
+                      ) : d.unsplitOrdersCount > 0 ? (
+                        <span className="inline-block px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+                          COD / Unsplit
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="px-3.5 py-2 rounded-lg bg-[#0c182c] text-white font-bold text-xs sm:text-sm opacity-40 cursor-not-allowed"
+                        >
+                          Pay Out
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
 
                 {filteredDriverWallets.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="py-10 text-center text-slate-400 text-sm">
+                    <td colSpan={9} className="py-10 text-center text-slate-400 text-sm">
                       No driver wallets found.
                     </td>
                   </tr>

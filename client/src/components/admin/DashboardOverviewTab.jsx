@@ -9,15 +9,23 @@ import {
   Truck,
   Activity,
 } from 'lucide-react';
-import { formatInrPrice } from '../../services/adminFirestore';
+import { computeAdminWalletSummary, formatInrPrice } from '../../services/adminFirestore';
 import { ADMIN_THEME as T } from './adminTheme';
 
 const DashboardOverviewTab = ({
   dashboardStats,
   fsAdminWallet,
+  fsLedger = [],
+  fsWalletTransactions = [],
   fsPricingConfig,
   navigateToTab,
-}) => (
+}) => {
+  const { adminBalance } = computeAdminWalletSummary(
+    fsAdminWallet,
+    fsLedger,
+    fsWalletTransactions
+  );
+  return (
   <div className="space-y-6">
     <div
       style={{ background: T.card, border: `1px solid ${T.border}` }}
@@ -155,7 +163,7 @@ const DashboardOverviewTab = ({
           <span>
             • Admin Wallet:{' '}
             <strong style={{ color: T.text }}>
-              ₹{formatInrPrice(fsAdminWallet?.balance ?? 0)}
+              ₹{formatInrPrice(adminBalance)}
             </strong>
           </span>
           <span>
@@ -308,6 +316,7 @@ const DashboardOverviewTab = ({
       </div>
     </div>
   </div>
-);
+  );
+};
 
 export default DashboardOverviewTab;

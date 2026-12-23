@@ -14,11 +14,12 @@ import {
   IndianRupee,
 } from 'lucide-react';
 import {
-  buildDriverWalletIndex,
+  buildDriverWalletRows,
+  computeAdminWalletSummary,
   formatEpochDate,
   formatInrPrice,
+  normalizePhone,
   processOrderPaymentSplit,
-  resolveDriverWallet,
   savePricingConfig,
   updateDriverCommissionRate,
 } from '../../services/adminFirestore';
@@ -89,7 +90,10 @@ const CommissionTab = ({
     return { gross, pct, comm, net };
   }, [simAmount, simDriver, globalPct]);
 
-  const walletIndex = useMemo(() => buildDriverWalletIndex(driverWallets), [driverWallets]);
+  const { rows: driverWalletRows, summaryByKey: walletSummaryByKey } = useMemo(
+    () => buildDriverWalletRows({ drivers, driverWallets, ledger, bookings }),
+    [drivers, driverWallets, ledger, bookings]
+  );
 
   const driverMap = useMemo(() => {
     const map = {};
@@ -99,7 +103,30 @@ const CommissionTab = ({
     return map;
   }, [drivers]);
 
-  const getDriverWallet = (driver) => resolveDriverWallet(driver, walletIndex);
+  const getDriverWallet = (driver) => {
+    if (driver) {
+      const candidates = [driver.uid, driver.id, driver.driverId].filter(Boolean);
+      for (const k of candidates) {
+        const hit = walletSummaryByKey.get(String(k).trim());
+        if (hit) return hit;
+      }
+      const np = normalizePhone(driver.driverPhone || driver.phone || '');
+      if (np) {
+        const hit = walletSummaryByKey.get(`phone:${np}`);
+        if (hit) return hit;
+      }
+    }
+    return {
+      balance: 0,
+      totalEarned: 0,
+      totalCommissionCut: 0,
+      totalWithdrawn: 0,
+      unsplitOrdersCount: 0,
+      unsplitEarned: 0,
+      k3PendingAmount: Number(driver?.k3PendingAmount ?? 0),
+      totalK3Paid: Number(driver?.totalK3Paid ?? 0),
+    };
+  };
 
   const stats = useMemo(() => {
     const activeOrders = bookings.filter(
@@ -111,52 +138,17 @@ const CommissionTab = ({
     ).length;
     const customRateCount = drivers.filter((d) => d.commissionPercent != null).length;
 
-    const roundMoney = (v) => Math.round(Number(v || 0) * 100) / 100;
-    const paidFeeEntries = ledger.filter(
-      (e) =>
-        (e.type === 'k3_payment' || e.type === 'fee_payment') &&
-        !['void', 'failed', 'rejected', 'pending'].includes(
-          String(e.status || '').toLowerCase()
-        )
-    );
-    const creditedFeeRefs = new Set(
+    const { totalCommissionEarned } = computeAdminWalletSummary(
+      adminWallet,
+      ledger,
       walletTransactions
-        .filter((tx) => tx.walletType === 'admin' && tx.direction === 'credit')
-        .flatMap((tx) =>
-          [tx.paymentReference, tx.bookingId, tx.txId, tx.id].filter(Boolean)
-        )
-    );
-    const uncreditedFeeTotal = roundMoney(
-      paidFeeEntries
-        .filter(
-          (e) =>
-            e.adminWalletCredited !== true &&
-            !creditedFeeRefs.has(e.entryId) &&
-            !creditedFeeRefs.has(e.id) &&
-            (!e.paymentReference || !creditedFeeRefs.has(e.paymentReference))
-        )
-        .reduce((sum, e) => sum + Number(e.amount || 0), 0)
-    );
-    const totalCommissionEarned = roundMoney(
-      Number(adminWallet?.totalCommissionEarned ?? 0) + uncreditedFeeTotal
     );
 
-    const matchedWallets = new Set();
-    let totalDriverWalletBalance = 0;
-    let fundedDriversCount = 0;
-    drivers.forEach((d) => {
-      const resolved = resolveDriverWallet(d, walletIndex);
-      if (resolved.walletDoc) matchedWallets.add(resolved.walletDoc);
-      totalDriverWalletBalance += resolved.balance;
-      if (resolved.balance > 0) fundedDriversCount += 1;
-    });
-    driverWallets.forEach((w) => {
-      if (!matchedWallets.has(w)) {
-        const bal = Number(w.balance ?? w.walletBalance ?? 0);
-        totalDriverWalletBalance += bal;
-        if (bal > 0) fundedDriversCount += 1;
-      }
-    });
+    const totalDriverWalletBalance = driverWalletRows.reduce(
+      (sum, r) => sum + Number(r.balance || 0),
+      0
+    );
+    const fundedDriversCount = driverWalletRows.filter((r) => r.balance > 0).length;
 
     return {
       globalRate: Number(pricingConfig.commissionPercent ?? pricingConfig.commission ?? 10),
@@ -167,7 +159,7 @@ const CommissionTab = ({
       pendingSplitCount,
       customRateCount,
     };
-  }, [bookings, drivers, driverWallets, walletIndex, adminWallet, ledger, walletTransactions, pricingConfig]);
+  }, [bookings, drivers, driverWalletRows, adminWallet, ledger, walletTransactions, pricingConfig]);
 
   const filteredBookings = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -918,6 +910,11 @@ const CommissionTab = ({
                             Withdrawn: ₹{formatInrPrice(w.totalWithdrawn)}
                           </div>
                         )}
+                        {w.unsplitOrdersCount > 0 && (
+                          <div className="text-[11px] font-semibold text-amber-700 mt-0.5">
+                            COD net: ₹{formatInrPrice(w.unsplitEarned)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-4 px-4 whitespace-nowrap">
                         <div className="text-xs font-bold text-slate-700">
@@ -926,6 +923,11 @@ const CommissionTab = ({
                         <div className="text-xs font-semibold text-[#1D4ED8] mt-0.5">
                           Cut: ₹{formatInrPrice(w.totalCommissionCut)}
                         </div>
+                        {(w.k3PendingAmount > 0 || w.totalK3Paid > 0) && (
+                          <div className="text-[11px] font-semibold text-amber-700 mt-0.5">
+                            Due: ₹{formatInrPrice(w.k3PendingAmount)} · Paid: ₹{formatInrPrice(w.totalK3Paid)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-2 whitespace-nowrap">

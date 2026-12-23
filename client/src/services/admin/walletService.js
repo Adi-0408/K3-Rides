@@ -35,16 +35,21 @@ export async function processOrderPaymentSplit({
   const pricingRef = doc(db, COLLECTIONS.CONFIG, 'pricing');
   const adminWalletRef = doc(db, COLLECTIONS.ADMIN_WALLET, 'main');
   const driverWalletRef = doc(db, COLLECTIONS.DRIVER_WALLETS, driverId);
+  const ledgerId = `comm_${resolvedBookingId}`;
+  const ledgerRef = doc(db, COLLECTIONS.K3_COMMISSION_LEDGER, ledgerId);
 
   return runTransaction(db, async (tx) => {
-    const [bookingSnap, driverSnap, pricingSnap, adminWalletSnap, driverWalletSnap] =
+    const [bookingSnap, driverSnap, pricingSnap, adminWalletSnap, driverWalletSnap, ledgerSnap] =
       await Promise.all([
         isExistingBooking ? tx.get(bookingRef) : Promise.resolve(null),
         tx.get(driverUserRef),
         tx.get(pricingRef),
         tx.get(adminWalletRef),
         tx.get(driverWalletRef),
+        tx.get(ledgerRef),
       ]);
+
+    const existingLedger = ledgerSnap && ledgerSnap.exists() ? ledgerSnap.data() : {};
 
     const existingBooking = bookingSnap && bookingSnap.exists() ? bookingSnap.data() : {};
     if (existingBooking.walletCredited === true) {
@@ -91,12 +96,17 @@ export async function processOrderPaymentSplit({
 
     const drvBefore = roundMoney(driverWallet.balance ?? driverData.walletBalance ?? 0);
     const drvAfter = roundMoney(drvBefore + driverNetAmount);
+    const alreadySyncedCod = existingLedger.driverWalletSynced === true;
     const drvEarnedAfter = roundMoney(
-      (driverWallet.totalEarned ?? driverData.totalEarnings ?? 0) + driverNetAmount
+      (driverWallet.totalEarned ?? driverData.totalEarnings ?? 0) +
+        (alreadySyncedCod ? 0 : driverNetAmount)
     );
-    const drvGrossAfter = roundMoney((driverWallet.totalGrossVolume ?? 0) + fare);
+    const drvGrossAfter = roundMoney(
+      (driverWallet.totalGrossVolume ?? 0) + (alreadySyncedCod ? 0 : fare)
+    );
     const drvCommAfter = roundMoney(
-      (driverWallet.totalCommissionCut ?? driverData.totalCommissionDeducted ?? 0) + commissionAmount
+      (driverWallet.totalCommissionCut ?? driverData.totalCommissionDeducted ?? 0) +
+        (alreadySyncedCod ? 0 : commissionAmount)
     );
     const drvWithdrawn = roundMoney(driverWallet.totalWithdrawn ?? driverData.totalWithdrawn ?? 0);
 
@@ -201,8 +211,7 @@ export async function processOrderPaymentSplit({
       });
     }
 
-    const ledgerId = `comm_${resolvedBookingId}`;
-    tx.set(doc(db, COLLECTIONS.K3_COMMISSION_LEDGER, ledgerId), {
+    tx.set(ledgerRef, {
       entryId: ledgerId,
       driverId,
       driverName: resolvedDriverName.slice(0, 120),

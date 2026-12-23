@@ -452,3 +452,405 @@ export function resolveDriverWallet(driver, walletIndex) {
     updatedAt: w?.updatedAt || driver?.lastWalletCreditAt || null,
   };
 }
+
+/**
+ * Compute consistent Admin Wallet totals by combining admin_wallet/main with
+ * any paid k3_payment / fee_payment ledger entries not yet recorded in wallet_transactions.
+ */
+export function computeAdminWalletSummary(adminWallet = null, ledger = [], walletTransactions = []) {
+  const safeLedger = Array.isArray(ledger) ? ledger : [];
+  const safeTxs = Array.isArray(walletTransactions) ? walletTransactions : [];
+
+  const splitEntries = safeLedger.filter((e) => e.type === 'wallet_split' && e.status !== 'void');
+  const splitLedgerCommission = roundMoney(
+    splitEntries.reduce((sum, e) => sum + Number(e.amount || 0), 0)
+  );
+
+  const paidFeeEntries = safeLedger.filter(
+    (e) =>
+      (e.type === 'k3_payment' || e.type === 'fee_payment') &&
+      !['void', 'failed', 'rejected', 'pending'].includes(String(e.status || '').toLowerCase())
+  );
+
+  const creditedFeeRefs = new Set(
+    safeTxs
+      .filter((tx) => tx.walletType === 'admin' && tx.direction === 'credit')
+      .flatMap((tx) => [tx.paymentReference, tx.bookingId, tx.txId, tx.id].filter(Boolean))
+  );
+
+  const uncreditedFeeEntries = paidFeeEntries.filter(
+    (e) =>
+      e.adminWalletCredited !== true &&
+      !creditedFeeRefs.has(e.entryId) &&
+      !creditedFeeRefs.has(e.id) &&
+      (!e.paymentReference || !creditedFeeRefs.has(e.paymentReference))
+  );
+
+  const uncreditedFeeTotal = roundMoney(
+    uncreditedFeeEntries.reduce((sum, e) => sum + Number(e.amount || 0), 0)
+  );
+
+  const adminPayoutsProcessed = roundMoney(adminWallet?.totalPayoutsProcessed ?? 0);
+  const baseBalance = roundMoney(
+    adminWallet ? adminWallet.balance ?? 0 : splitLedgerCommission - adminPayoutsProcessed
+  );
+  const baseEarned = roundMoney(
+    adminWallet ? adminWallet.totalCommissionEarned ?? 0 : splitLedgerCommission
+  );
+
+  return {
+    adminBalance: roundMoney(Math.max(0, baseBalance + uncreditedFeeTotal)),
+    totalCommissionEarned: roundMoney(baseEarned + uncreditedFeeTotal),
+    totalOrdersSettled: Number(
+      adminWallet ? adminWallet.totalOrdersSettled ?? 0 : splitEntries.length
+    ),
+    totalFeePaymentsCount: paidFeeEntries.length,
+    uncreditedFeeTotal,
+    adminPayoutsProcessed,
+  };
+}
+
+/**
+ * Build unified per-driver wallet rows combining:
+ * - driver_wallets / users.walletBalance (withdrawable Admin-held wallet balance)
+ * - k3_commission_ledger commission_due entries & unsplit completed+paid booking_requests
+ * - users.k3PendingAmount / users.totalK3Paid & k3_payment ledger entries
+ * Avoids double-counting bookings already credited via wallet_split.
+ */
+export function buildDriverWalletRows({
+  drivers = [],
+  driverWallets = [],
+  ledger = [],
+  bookings = [],
+} = {}) {
+  const safeDrivers = Array.isArray(drivers) ? drivers : [];
+  const safeWallets = Array.isArray(driverWallets) ? driverWallets : [];
+  const safeLedger = Array.isArray(ledger) ? ledger : [];
+  const safeBookings = Array.isArray(bookings) ? bookings : [];
+
+  const walletIndex = buildDriverWalletIndex(safeWallets);
+  const rowsById = new Map();
+  const keyToRowId = new Map();
+
+  const registerRowKeys = (row) => {
+    [row.driverId, row.uid, row.altDriverId].forEach((k) => {
+      const clean = k ? String(k).trim() : '';
+      if (clean && !keyToRowId.has(clean)) keyToRowId.set(clean, row.driverId);
+    });
+    const np = normalizePhone(row.driverPhone);
+    if (np && !keyToRowId.has(`phone:${np}`)) {
+      keyToRowId.set(`phone:${np}`, row.driverId);
+    }
+  };
+
+  const findRow = (driverId, phone) => {
+    const cleanId = driverId ? String(driverId).trim() : '';
+    if (cleanId && keyToRowId.has(cleanId)) {
+      return rowsById.get(keyToRowId.get(cleanId)) || null;
+    }
+    const np = normalizePhone(phone);
+    if (np && keyToRowId.has(`phone:${np}`)) {
+      return rowsById.get(keyToRowId.get(np)) || null;
+    }
+    return null;
+  };
+
+  const matchedWallets = new Set();
+
+  // 1. Seed rows from driver user docs
+  safeDrivers.forEach((d) => {
+    const uid = String(d.uid || d.id || '').trim();
+    if (!uid) return;
+    const resolved = resolveDriverWallet(d, walletIndex);
+    const w = resolved.walletDoc || {};
+    if (resolved.walletDoc) matchedWallets.add(resolved.walletDoc);
+
+    const row = {
+      driverId: uid,
+      uid,
+      altDriverId: d.driverId || '',
+      driverName: w.driverName || d.driverName || d.name || 'Unnamed Driver',
+      driverPhone: w.driverPhone || d.driverPhone || d.phone || '—',
+      truckNumber: w.truckNumber || d.truckNo || d.truckNumber || 'Not Assigned',
+      commissionPercent: d.commissionPercent ?? null,
+      balance: roundMoney(resolved.balance),
+      splitGrossVolume: roundMoney(resolved.totalGrossVolume),
+      splitCommissionCut: roundMoney(resolved.totalCommissionCut),
+      splitEarned: roundMoney(resolved.totalEarned),
+      totalWithdrawn: roundMoney(resolved.totalWithdrawn),
+      unsplitGrossVolume: 0,
+      unsplitCommissionCut: 0,
+      unsplitEarned: 0,
+      unsplitOrdersCount: 0,
+      totalGrossVolume: roundMoney(resolved.totalGrossVolume),
+      totalCommissionCut: roundMoney(resolved.totalCommissionCut),
+      totalEarned: roundMoney(resolved.totalEarned),
+      k3PendingAmount: roundMoney(d.k3PendingAmount ?? d.balance ?? 0),
+      totalK3Paid: roundMoney(d.totalK3Paid ?? 0),
+      ledgerK3Paid: 0,
+      hasWalletDoc: Boolean(resolved.walletDoc),
+      updatedAt: resolved.updatedAt || null,
+      _splitBookingIds: new Set(),
+      _dueOrders: new Map(),
+      _syncedCodOrders: new Map(),
+    };
+    rowsById.set(uid, row);
+    registerRowKeys(row);
+  });
+
+  // 2. Include any driver_wallets docs with no matching driver user doc
+  safeWallets.forEach((w) => {
+    if (!w || matchedWallets.has(w)) return;
+    const uid = String(w.driverId || w.id || '').trim();
+    if (!uid) return;
+    const existing = findRow(uid, w.driverPhone || w.phone);
+    if (existing) {
+      existing.hasWalletDoc = true;
+      return;
+    }
+    const bal = roundMoney(w.balance ?? w.walletBalance ?? w.amount ?? 0);
+    const gross = roundMoney(w.totalGrossVolume ?? 0);
+    const comm = roundMoney(w.totalCommissionCut ?? w.totalCommissionDeducted ?? 0);
+    const earned = roundMoney(w.totalEarned ?? w.totalEarnings ?? 0);
+    const row = {
+      driverId: uid,
+      uid,
+      altDriverId: '',
+      driverName: w.driverName || 'Driver',
+      driverPhone: w.driverPhone || w.phone || '—',
+      truckNumber: w.truckNumber || 'Not Assigned',
+      commissionPercent: null,
+      balance: bal,
+      splitGrossVolume: gross,
+      splitCommissionCut: comm,
+      splitEarned: earned,
+      totalWithdrawn: roundMoney(w.totalWithdrawn ?? 0),
+      unsplitGrossVolume: 0,
+      unsplitCommissionCut: 0,
+      unsplitEarned: 0,
+      unsplitOrdersCount: 0,
+      totalGrossVolume: gross,
+      totalCommissionCut: comm,
+      totalEarned: earned,
+      k3PendingAmount: 0,
+      totalK3Paid: 0,
+      ledgerK3Paid: 0,
+      hasWalletDoc: true,
+      updatedAt: w.updatedAt || null,
+      _splitBookingIds: new Set(),
+      _dueOrders: new Map(),
+      _syncedCodOrders: new Map(),
+    };
+    rowsById.set(uid, row);
+    registerRowKeys(row);
+  });
+
+  const ensureRow = (driverId, driverName, driverPhone, truckNumber) => {
+    const existing = findRow(driverId, driverPhone);
+    if (existing) return existing;
+    const cleanId = String(driverId || normalizePhone(driverPhone) || '').trim();
+    if (!cleanId) return null;
+    const row = {
+      driverId: cleanId,
+      uid: cleanId,
+      altDriverId: '',
+      driverName: driverName || 'Driver',
+      driverPhone: driverPhone || '—',
+      truckNumber: truckNumber || 'Not Assigned',
+      commissionPercent: null,
+      balance: 0,
+      splitGrossVolume: 0,
+      splitCommissionCut: 0,
+      splitEarned: 0,
+      totalWithdrawn: 0,
+      unsplitGrossVolume: 0,
+      unsplitCommissionCut: 0,
+      unsplitEarned: 0,
+      unsplitOrdersCount: 0,
+      totalGrossVolume: 0,
+      totalCommissionCut: 0,
+      totalEarned: 0,
+      k3PendingAmount: 0,
+      totalK3Paid: 0,
+      ledgerK3Paid: 0,
+      hasWalletDoc: false,
+      updatedAt: null,
+      _splitBookingIds: new Set(),
+      _dueOrders: new Map(),
+      _syncedCodOrders: new Map(),
+    };
+    rowsById.set(cleanId, row);
+    registerRowKeys(row);
+    return row;
+  };
+
+  // 3. Collect split booking IDs and mark wallet-credited orders
+  safeLedger.forEach((e) => {
+    if (!e || e.status === 'void' || e.type !== 'wallet_split') return;
+    const row = ensureRow(e.driverId, e.driverName, e.driverPhone, e.truckNumber);
+    if (row && e.bookingId) {
+      row._splitBookingIds.add(String(e.bookingId).trim());
+    }
+  });
+
+  safeBookings.forEach((b) => {
+    if (!b || b.walletCredited !== true) return;
+    const row = ensureRow(b.driverId, b.driverName, b.driverPhone, b.truckNumber);
+    if (row && b.id) {
+      row._splitBookingIds.add(String(b.id).trim());
+    }
+  });
+
+  // 4. Add unsplit commission_due & k3_payment ledger entries (deduped by bookingId)
+  safeLedger.forEach((e) => {
+    if (!e) return;
+    const statusLower = String(e.status || '').toLowerCase();
+    if (['void', 'failed', 'rejected'].includes(statusLower)) return;
+
+    const row = ensureRow(e.driverId, e.driverName, e.driverPhone, e.truckNumber);
+    if (!row) return;
+
+    if (e.type === 'commission_due') {
+      const bookingKey = String(e.bookingId || e.entryId || e.id || '').trim();
+      if (
+        !bookingKey ||
+        row._splitBookingIds.has(bookingKey) ||
+        row._dueOrders.has(bookingKey) ||
+        row._syncedCodOrders.has(bookingKey)
+      ) {
+        return;
+      }
+      const fare = roundMoney(e.tripFare ?? 0);
+      const comm = roundMoney(e.amount ?? 0);
+      const net =
+        e.driverNetAmount != null
+          ? roundMoney(e.driverNetAmount)
+          : roundMoney(Math.max(0, fare - comm));
+      if (e.driverWalletSynced === true) {
+        row._syncedCodOrders.set(bookingKey, { fare, comm, net });
+      } else {
+        row._dueOrders.set(bookingKey, { fare, comm, net });
+      }
+      if (!row.updatedAt || (toMillis(e.createdAt) ?? 0) > (toMillis(row.updatedAt) ?? 0)) {
+        row.updatedAt = e.createdAt || row.updatedAt;
+      }
+    } else if (
+      (e.type === 'k3_payment' || e.type === 'fee_payment') &&
+      statusLower !== 'pending'
+    ) {
+      row.ledgerK3Paid = roundMoney(row.ledgerK3Paid + Number(e.amount || 0));
+    }
+  });
+
+  // 5. Fallback for any completed + paid booking missing from both wallet_split & commission_due
+  safeBookings.forEach((b) => {
+    if (!b || b.walletCredited === true) return;
+    const statusLower = String(b.status || '').toLowerCase();
+    const payStatusLower = String(b.paymentStatus || '').toLowerCase();
+    if (statusLower !== 'completed' || payStatusLower !== 'paid') return;
+    const bookingKey = String(b.id || '').trim();
+    if (!bookingKey) return;
+
+    const row = ensureRow(b.driverId, b.driverName, b.driverPhone, b.truckNumber);
+    if (
+      !row ||
+      row._splitBookingIds.has(bookingKey) ||
+      row._dueOrders.has(bookingKey) ||
+      row._syncedCodOrders.has(bookingKey)
+    ) {
+      return;
+    }
+
+    const fare = roundMoney(b.price ?? 0);
+    if (fare <= 0) return;
+    const comm = roundMoney(b.commissionAmount ?? 0);
+    const net =
+      b.driverNetAmount != null
+        ? roundMoney(b.driverNetAmount)
+        : roundMoney(Math.max(0, fare - comm));
+    row._dueOrders.set(bookingKey, { fare, comm, net });
+  });
+
+  // 6. Finalize totals and sort active wallets to the top
+  const rows = Array.from(rowsById.values()).map((row) => {
+    let unsyncedGross = 0;
+    let unsyncedComm = 0;
+    let unsyncedNet = 0;
+    row._dueOrders.forEach((o) => {
+      unsyncedGross += o.fare;
+      unsyncedComm += o.comm;
+      unsyncedNet += o.net;
+    });
+
+    let syncedCodGross = 0;
+    let syncedCodComm = 0;
+    let syncedCodNet = 0;
+    row._syncedCodOrders.forEach((o) => {
+      syncedCodGross += o.fare;
+      syncedCodComm += o.comm;
+      syncedCodNet += o.net;
+    });
+
+    const totalGross = roundMoney(row.splitGrossVolume + unsyncedGross);
+    const totalComm = roundMoney(row.splitCommissionCut + unsyncedComm);
+    const totalEarned = roundMoney(row.splitEarned + unsyncedNet);
+    const totalK3Paid = roundMoney(Math.max(row.totalK3Paid, row.ledgerK3Paid));
+
+    const finalized = {
+      driverId: row.driverId,
+      uid: row.uid,
+      driverName: row.driverName,
+      driverPhone: row.driverPhone,
+      truckNumber: row.truckNumber,
+      commissionPercent: row.commissionPercent,
+      balance: roundMoney(row.balance),
+      splitGrossVolume: roundMoney(Math.max(0, row.splitGrossVolume - syncedCodGross)),
+      splitCommissionCut: roundMoney(Math.max(0, row.splitCommissionCut - syncedCodComm)),
+      splitEarned: roundMoney(Math.max(0, row.splitEarned - syncedCodNet)),
+      totalWithdrawn: roundMoney(row.totalWithdrawn),
+      unsplitGrossVolume: roundMoney(unsyncedGross + syncedCodGross),
+      unsplitCommissionCut: roundMoney(unsyncedComm + syncedCodComm),
+      unsplitEarned: roundMoney(unsyncedNet + syncedCodNet),
+      unsplitOrdersCount: row._dueOrders.size + row._syncedCodOrders.size,
+      totalGrossVolume: totalGross,
+      totalCommissionCut: totalComm,
+      totalEarned,
+      k3PendingAmount: roundMoney(row.k3PendingAmount),
+      totalK3Paid,
+      hasWalletDoc: row.hasWalletDoc,
+      hasActivity:
+        row.balance > 0 ||
+        totalEarned > 0 ||
+        row.totalWithdrawn > 0 ||
+        row.k3PendingAmount > 0 ||
+        totalK3Paid > 0,
+      updatedAt: row.updatedAt,
+    };
+    return finalized;
+  });
+
+  rows.sort((a, b) => {
+    if (b.balance !== a.balance) return b.balance - a.balance;
+    if (b.totalEarned !== a.totalEarned) return b.totalEarned - a.totalEarned;
+    if (b.k3PendingAmount !== a.k3PendingAmount) return b.k3PendingAmount - a.k3PendingAmount;
+    if (b.totalK3Paid !== a.totalK3Paid) return b.totalK3Paid - a.totalK3Paid;
+    const aUnnamed = a.driverName === 'Unnamed Driver' ? 1 : 0;
+    const bUnnamed = b.driverName === 'Unnamed Driver' ? 1 : 0;
+    if (aUnnamed !== bUnnamed) return aUnnamed - bUnnamed;
+    return a.driverName.localeCompare(b.driverName);
+  });
+
+  const summaryByKey = new Map();
+  rows.forEach((row) => {
+    summaryByKey.set(row.driverId, row);
+    const mappedKeys = [];
+    keyToRowId.forEach((targetId, k) => {
+      if (targetId === row.driverId) mappedKeys.push(k);
+    });
+    mappedKeys.forEach((k) => {
+      if (!summaryByKey.has(k)) summaryByKey.set(k, row);
+    });
+  });
+
+  return { rows, summaryByKey };
+}

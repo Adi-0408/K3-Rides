@@ -706,6 +706,8 @@ const AdminDashboard = () => {
               <DashboardOverviewTab
                 dashboardStats={dashboardStats}
                 fsAdminWallet={fsAdminWallet}
+                fsLedger={fsLedger}
+                fsWalletTransactions={fsWalletTransactions}
                 fsPricingConfig={fsPricingConfig}
                 navigateToTab={navigateToTab}
               />
@@ -832,6 +834,7 @@ const AdminDashboard = () => {
                 driverWallets={fsDriverWallets}
                 drivers={kycDrivers}
                 ledger={fsLedger}
+                bookings={fsBookings}
                 walletTransactions={fsWalletTransactions}
                 walletError={fsWalletError}
                 searchTerm={walletSearchTerm}

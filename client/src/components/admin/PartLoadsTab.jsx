@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   Package,
-  Plus,
   Search,
   Edit3,
   Trash2,
@@ -16,7 +15,6 @@ import {
 } from 'lucide-react';
 import {
   acceptPartLoadBooking,
-  createPartLoad,
   deletePartLoad,
   formatEpochDate,
   formatInrPrice,
@@ -163,21 +161,6 @@ const PartLoadsTab = ({
     });
   }, [partLoadBookings, searchTerm]);
 
-  const openCreateModal = () => {
-    setEditingPost(null);
-    setErrorMsg('');
-    const firstDriver = drivers[0] || null;
-    setForm({
-      ...EMPTY_FORM,
-      driverId: firstDriver ? firstDriver.uid || firstDriver.id : '',
-      driverName: firstDriver?.driverName || '',
-      driverPhone: firstDriver?.driverPhone || '',
-      vehicleNumber: firstDriver?.truckNo || '',
-      vehicleType: firstDriver?.truckType || vehicles[0]?.label || '',
-    });
-    setModalOpen(true);
-  };
-
   const openEditModal = (post) => {
     setEditingPost(post);
     setErrorMsg('');
@@ -270,9 +253,6 @@ const PartLoadsTab = ({
       if (editingPost) {
         await updatePartLoad(editingPost.id, payload, editingPost);
         onToast?.('Part load updated.');
-      } else {
-        await createPartLoad(payload);
-        onToast?.('Part load posted successfully.');
       }
       setModalOpen(false);
     } catch (err) {
@@ -372,15 +352,6 @@ const PartLoadsTab = ({
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="px-4 py-2.5 rounded-xl bg-[#071D49] hover:bg-[#0B2D6B] text-white text-sm font-bold shadow-sm flex items-center gap-2 cursor-pointer transition-all w-fit"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Post Part Load</span>
-          </button>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -576,7 +547,7 @@ const PartLoadsTab = ({
                 {filteredPosts.length === 0 && (
                   <tr>
                     <td colSpan={6} className="py-10 text-center text-slate-400 text-sm">
-                      No part loads found. Click &ldquo;Post Part Load&rdquo; above to create one.
+                      No part loads posted yet.
                     </td>
                   </tr>
                 )}

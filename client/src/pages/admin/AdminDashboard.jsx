@@ -26,6 +26,7 @@ import DriverKycTab from '../../components/admin/DriverKycTab';
 import KycUsageTab from '../../components/admin/KycUsageTab';
 import CustomersTab from '../../components/admin/CustomersTab';
 import TripsBookingsTab from '../../components/admin/TripsBookingsTab';
+import PartLoadsTab from '../../components/admin/PartLoadsTab';
 import GoodsReceiptTab from '../../components/admin/GoodsReceiptTab';
 import ActivityLogsTab from '../../components/admin/ActivityLogsTab';
 import SubscriptionsTab from '../../components/admin/SubscriptionsTab';
@@ -91,6 +92,7 @@ const AdminDashboard = () => {
   const [customerSearchTerm, setCustomerSearchTerm] = useState('');
   const [customerFilter, setCustomerFilter] = useState('All Customers');
   const [tripsSearchTerm, setTripsSearchTerm] = useState('');
+  const [partLoadSearchTerm, setPartLoadSearchTerm] = useState('');
   const [subSearchTerm, setSubSearchTerm] = useState('');
   const [commSearchTerm, setCommSearchTerm] = useState('');
   const [walletSearchTerm, setWalletSearchTerm] = useState('');
@@ -134,6 +136,7 @@ const AdminDashboard = () => {
     fsRcadharSummary,
     fsRcadharLogs,
     fsBookings,
+    fsPartLoads,
     fsPlans,
     fsDriverSubs,
     fsLedger,
@@ -624,6 +627,7 @@ const AdminDashboard = () => {
     banners: [bannerSearchTerm, setBannerSearchTerm],
     customers: [customerSearchTerm, setCustomerSearchTerm],
     'trips-bookings': [tripsSearchTerm, setTripsSearchTerm],
+    'part-loads': [partLoadSearchTerm, setPartLoadSearchTerm],
     subscriptions: [subSearchTerm, setSubSearchTerm],
     commission: [commSearchTerm, setCommSearchTerm],
     wallet: [walletSearchTerm, setWalletSearchTerm],
@@ -775,6 +779,18 @@ const AdminDashboard = () => {
                 onDeletePost={setDeletePostConfirm}
                 customerBookingFilter={customerBookingFilter}
                 onClearCustomerBookingFilter={() => setCustomerBookingFilter(null)}
+              />
+            )}
+
+            {activeTab === 'part-loads' && (
+              <PartLoadsTab
+                partLoads={fsPartLoads}
+                bookings={fsBookings}
+                drivers={kycDrivers}
+                vehicles={vehicleTypes}
+                searchTerm={partLoadSearchTerm}
+                onSearchChange={setPartLoadSearchTerm}
+                onToast={showToast}
               />
             )}
 

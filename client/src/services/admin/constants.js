@@ -4,6 +4,7 @@ export const COLLECTIONS = {
   TRUCKS: 'trucks',
   ROUTE_POSTS: 'route_posts',
   LOCAL_TRIPS: 'local_trips',
+  PART_LOADS: 'part_loads',
   BOOKING_REQUESTS: 'booking_requests',
   DRIVER_LOCATIONS: 'driver_locations',
   CONFIG: 'config',

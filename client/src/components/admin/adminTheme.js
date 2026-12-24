@@ -10,6 +10,7 @@ import {
   Wallet,
   Settings,
   Activity,
+  Package,
 } from 'lucide-react';
 
 export const ADMIN_THEME = {
@@ -33,6 +34,7 @@ export const ADMIN_NAV_ITEMS = [
   { tab: 'banners', icon: Megaphone, label: 'Advertise Banners' },
   { tab: 'customers', icon: Users, label: 'Customers' },
   { tab: 'trips-bookings', icon: Calendar, label: 'Trips & Bookings' },
+  { tab: 'part-loads', icon: Package, label: 'Part Loads' },
   { tab: 'subscriptions', icon: CreditCard, label: 'Subscriptions' },
   { tab: 'commission', icon: Percent, label: 'Commission' },
   { tab: 'wallet', icon: Wallet, label: 'Wallet' },
@@ -47,6 +49,7 @@ export const TAB_TITLES = {
   banners: 'Advertise Banners',
   customers: 'Customer Governance',
   'trips-bookings': 'Trip & Booking Monitor',
+  'part-loads': 'Part Loads & Bookings',
   subscriptions: 'Subscriptions',
   commission: 'Commission',
   wallet: 'Wallet & Commission Ledger',
@@ -62,6 +65,7 @@ export const TAB_SEARCH_PLACEHOLDERS = {
   banners: 'Filter banners (customer, driver, active, hidden)...',
   customers: 'Search customer name, governance...',
   'trips-bookings': 'Search requests, vehicles, phone, city...',
+  'part-loads': 'Search route, driver, truck, vehicle type...',
   subscriptions: 'Search plans, drivers, phones, references...',
   commission: 'Search orders, drivers, trucks...',
   wallet: 'Search ledger, wallets, transactions...',

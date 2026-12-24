@@ -19,6 +19,7 @@ import {
   subscribeDocument,
   subscribeRcadharSummary,
   subscribeRcadharLogs,
+  subscribePartLoads,
   sortAdvertiseBanners,
   extractUserWalletFields,
 } from '../services/adminFirestore';
@@ -62,6 +63,7 @@ export function useAdminFirestoreData({ activeTab } = {}) {
   });
   const [fsVehicleDocs, setFsVehicleDocs] = useState([]);
   const [fsAdvertiseBannerDocs, setFsAdvertiseBannerDocs] = useState([]);
+  const [fsPartLoads, setFsPartLoads] = useState([]);
 
   useEffect(() => {
     if (activeTab === undefined || activeTab === 'wallet' || activeTab === 'commission') {
@@ -172,6 +174,12 @@ export function useAdminFirestoreData({ activeTab } = {}) {
         setFsAdvertiseBannerDocs,
         (err) => {
           console.warn('[Firestore] Advertise banners sync notice:', err?.message || err);
+        }
+      ),
+      subscribePartLoads(
+        setFsPartLoads,
+        (err) => {
+          console.warn('[Firestore] Part loads sync notice:', err?.message || err);
         }
       ),
     ];
@@ -791,6 +799,7 @@ export function useAdminFirestoreData({ activeTab } = {}) {
     fsRcadharSummary,
     fsRcadharLogs,
     fsBookings,
+    fsPartLoads,
     fsPlans,
     fsDriverSubs,
     fsLedger,

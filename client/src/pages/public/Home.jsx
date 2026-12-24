@@ -13,6 +13,7 @@ import ForDriversSection from '../../components/landing/ForDriversSection';
 import TrustVerificationSection from '../../components/landing/TrustVerificationSection';
 import DownloadAppSection from '../../components/landing/DownloadAppSection';
 import TruckRoutesSection from '../../components/landing/TruckRoutesSection';
+import PartLoadsSection from '../../components/landing/PartLoadsSection';
 import DriverContactModal from '../../components/landing/DriverContactModal';
 
 const HASH_ALIASES = {
@@ -120,6 +121,7 @@ const Home = () => {
       <ForDriversSection />
       <TrustVerificationSection />
       <DownloadAppSection />
+      <PartLoadsSection />
       <TruckRoutesSection />
 
       <DriverContactModal

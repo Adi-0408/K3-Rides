@@ -2,6 +2,25 @@ import React from 'react';
 import { Calendar, Truck, Eye, Trash2, X, Users } from 'lucide-react';
 import { ADMIN_THEME as T } from './adminTheme';
 
+const shortCity = (addr) => {
+  if (!addr || addr === '—') return '—';
+  return String(addr).split(',')[0].trim() || String(addr);
+};
+
+const shortTripId = (id) => {
+  const s = String(id || '');
+  return s.length > 10 ? `#${s.slice(-6)}` : s || '—';
+};
+
+const getStatusBadge = (status) => {
+  const s = String(status || '').toLowerCase();
+  if (s === 'active' || s === 'accepted') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  if (s === 'completed') return 'bg-blue-50 text-[#1D4ED8] border-blue-200';
+  if (s === 'pending') return 'bg-amber-50 text-amber-800 border-amber-200';
+  if (s === 'cancelled' || s === 'rejected' || s === 'closed') return 'bg-red-50 text-red-700 border-red-200';
+  return 'bg-slate-100 text-slate-700 border-slate-200';
+};
+
 const TripsBookingsTab = ({
   tripsActiveSubTab,
   setTripsActiveSubTab,
@@ -113,11 +132,11 @@ const TripsBookingsTab = ({
         <table className="w-full text-left text-sm">
           <thead style={{ background: T.bg, borderBottom: `1px solid ${T.border}` }}>
             <tr>
-              {['ID', 'FROM', 'TO', 'VEHICLE NO', 'TYPE', 'DRIVER', 'CREATED AT', 'ACTIONS'].map((h) => (
+              {['TRIP & DATE', 'ROUTE', 'VEHICLE', 'DRIVER', 'STATUS', 'ACTIONS'].map((h) => (
                 <th
                   key={h}
                   style={{ color: T.textSec }}
-                  className="py-4 px-4 font-bold uppercase text-xs tracking-wider whitespace-nowrap"
+                  className="py-3.5 px-4 font-bold uppercase text-[11px] tracking-wider whitespace-nowrap"
                 >
                   {h}
                 </th>
@@ -125,95 +144,108 @@ const TripsBookingsTab = ({
             </tr>
           </thead>
           <tbody>
-            {filteredTrips.map((t) => (
-              <tr
-                key={t.id}
-                style={{ borderBottom: `1px solid ${T.border}` }}
-                className="hover:bg-slate-50/80 transition-colors"
-              >
-                <td className="py-4 px-4">
-                  <span style={{ color: T.textSec }} className="font-mono text-xs truncate max-w-[120px] block">
-                    {t.id}
-                  </span>
-                </td>
-                <td className="py-4 px-4">
-                  <span style={{ color: T.text }} className="font-semibold text-sm truncate max-w-[160px] block">
-                    {t.from}
-                  </span>
-                </td>
-                <td className="py-4 px-4">
-                  <span
-                    style={{ color: t.to ? T.text : T.textSec }}
-                    className="font-semibold text-sm truncate max-w-[160px] block"
-                  >
-                    {t.to || '—'}
-                  </span>
-                </td>
-                <td className="py-4 px-4">
-                  <span className="font-mono font-bold text-xs sm:text-sm text-[#1D4ED8] whitespace-nowrap">
-                    ▲ {t.vehicleNo}
-                  </span>
-                </td>
-                <td className="py-4 px-4">
-                  <span
-                    className={`text-xs font-bold px-2.5 py-1 rounded-full border ${
-                      t.type === 'Local'
-                        ? 'bg-purple-100 text-purple-800 border-purple-200'
-                        : t.type === 'Ftruck' || t.type === 'Route'
-                        ? 'bg-blue-100 text-blue-800 border-blue-200'
-                        : 'bg-teal-100 text-teal-800 border-teal-200'
-                    }`}
-                  >
-                    {t.type || 'Route'}
-                  </span>
-                </td>
-                <td className="py-4 px-4">
-                  <div style={{ color: T.text }} className="font-bold text-sm truncate max-w-[170px]">
-                    {t.driver}
-                  </div>
-                  {t.driverPhone && (
-                    <div style={{ color: T.textSec }} className="text-xs mt-0.5">
-                      {t.driverPhone}
-                    </div>
-                  )}
-                  {t.driverLocation && (
-                    <div style={{ color: T.textSec }} className="text-xs mt-0.5">
-                      📍 {t.driverLocation}
-                    </div>
-                  )}
-                </td>
-                <td className="py-4 px-4">
-                  <span style={{ color: T.textSec }} className="text-xs sm:text-sm whitespace-pre-line">
-                    {t.createdAt}
-                  </span>
-                </td>
-                <td className="py-4 px-4">
-                  <div className="flex items-center gap-1.5 whitespace-nowrap">
-                    <button
-                      onClick={() => onSelectTrip(t)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-all hover:bg-slate-100"
-                      style={{ border: `1px solid ${T.border}`, color: T.text, background: '#FFFFFF' }}
-                      title="View Trip Details"
+            {filteredTrips.map((t) => {
+              const fromCity = shortCity(t.from);
+              const toCity = shortCity(t.to);
+              return (
+                <tr
+                  key={t.id}
+                  style={{ borderBottom: `1px solid ${T.border}` }}
+                  className="hover:bg-slate-50/80 transition-colors"
+                >
+                  <td className="py-4 px-4 whitespace-nowrap">
+                    <span
+                      style={{ color: T.text }}
+                      className="font-mono font-bold text-sm block"
+                      title={t.id}
                     >
-                      <Eye className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => onDeletePost(t)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all bg-red-50 hover:bg-red-100"
-                      style={{
-                        border: '1px solid #FECACA',
-                        color: '#DC2626',
-                      }}
+                      {shortTripId(t.id)}
+                    </span>
+                    <span style={{ color: T.textSec }} className="text-xs mt-0.5 block">
+                      {t.createdAt}
+                    </span>
+                  </td>
+                  <td className="py-4 px-4">
+                    <div
+                      style={{ color: T.text }}
+                      className="font-bold text-sm whitespace-nowrap"
+                      title={`${t.from || '—'} → ${t.to || '—'}`}
                     >
-                      <Trash2 className="w-3.5 h-3.5" /> Delete Post
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                      {fromCity} <span className="text-slate-400 font-normal">→</span> {toCity}
+                    </div>
+                    {t.driverLocation && (
+                      <div
+                        style={{ color: T.textSec }}
+                        className="text-xs mt-0.5 truncate max-w-[210px]"
+                        title={t.driverLocation}
+                      >
+                        Via: {t.driverLocation}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-4 px-4 whitespace-nowrap">
+                    <div className="font-mono font-bold text-xs sm:text-sm text-[#1D4ED8]">
+                      {t.vehicleNo || '—'}
+                    </div>
+                    <span
+                      className={`inline-block mt-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                        t.type === 'Local'
+                          ? 'bg-purple-100 text-purple-800 border-purple-200'
+                          : t.type === 'Ftruck' || t.type === 'Route'
+                          ? 'bg-blue-100 text-blue-800 border-blue-200'
+                          : 'bg-teal-100 text-teal-800 border-teal-200'
+                      }`}
+                    >
+                      {t.type || 'Route'}
+                    </span>
+                  </td>
+                  <td className="py-4 px-4 whitespace-nowrap">
+                    <div style={{ color: T.text }} className="font-bold text-sm">
+                      {t.driver || 'Unassigned'}
+                    </div>
+                    {t.driverPhone && (
+                      <div style={{ color: T.textSec }} className="text-xs mt-0.5">
+                        {t.driverPhone}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-4 px-4 whitespace-nowrap">
+                    <span
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border ${getStatusBadge(
+                        t.status
+                      )}`}
+                    >
+                      {t.status || 'Active'}
+                    </span>
+                  </td>
+                  <td className="py-4 px-4 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => onSelectTrip(t)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-all hover:bg-slate-100"
+                        style={{ border: `1px solid ${T.border}`, color: T.text, background: '#FFFFFF' }}
+                        title="View Trip Details"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => onDeletePost(t)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all bg-red-50 hover:bg-red-100"
+                        style={{
+                          border: '1px solid #FECACA',
+                          color: '#DC2626',
+                        }}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
             {filteredTrips.length === 0 && (
               <tr>
-                <td colSpan={8} style={{ color: T.textSec }} className="py-10 text-center text-sm">
+                <td colSpan={6} style={{ color: T.textSec }} className="py-10 text-center text-sm">
                   No trips found.
                 </td>
               </tr>
